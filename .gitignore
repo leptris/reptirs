@@ -2,3 +2,5 @@
 /pkg
 Cargo.lock.orig
 *.swp
+/fuzz/target
+/fuzz/Cargo.lock

@@ -356,6 +356,9 @@ pub fn expand(
             format!("JSON-LD input is not valid UTF-8: {error}"),
         )
     })?;
+    // Enforce the configured nesting limit before serde_json's own
+    // recursion guard so depth bombs report the structured max_depth limit.
+    check_json_depth(input, limits)?;
     // Validate syntax and compute a precise span first (serde_json gives
     // line/column); the strict parser then catches duplicate keys.
     if let Err(error) = serde_json::from_str::<serde_json::Value>(text) {
@@ -363,7 +366,6 @@ pub fn expand(
         let span = SourceSpan::point(position_at(input, start));
         return Err(Error::parse("json-ld", error.to_string()).with_span(span));
     }
-    check_json_depth(input, limits)?;
     let document = vendor::parse_json(text).map_err(|error| map_expansion_error(error, input))?;
 
     let vendor_options = vendor::JsonLdOptions {
