@@ -588,3 +588,168 @@ pub extern "C" fn reptirs_string_free(text: *mut c_char) {
 pub fn default_limits() -> Limits {
     Limits::default()
 }
+// ---------------------------------------------------------------------------
+// SHACL and ShEx validation / introspection
+// ---------------------------------------------------------------------------
+
+fn shacl_options_from_json(options_json: Option<&str>) -> Result<crate::shacl::ShaclOptions> {
+    match options_json {
+        None | Some("") => Ok(crate::shacl::ShaclOptions::default()),
+        Some(text) => serde_json::from_str::<crate::shacl::ShaclOptions>(text).map_err(|error| {
+            Error::invalid_argument(format!("invalid SHACL options JSON: {error}"))
+        }),
+    }
+}
+
+fn shex_options_from_json(options_json: Option<&str>) -> Result<crate::shex::ShexOptions> {
+    match options_json {
+        None | Some("") => Ok(crate::shex::ShexOptions::default()),
+        Some(text) => serde_json::from_str::<crate::shex::ShexOptions>(text).map_err(|error| {
+            Error::invalid_argument(format!("invalid ShEx options JSON: {error}"))
+        }),
+    }
+}
+
+fn abi_result<T>(
+    run: impl FnOnce() -> Result<T>,
+    payload: impl FnOnce(T) -> Vec<u8>,
+) -> *mut ReptirsResult {
+    clear_last_error();
+    let outcome = catch_unwind(AssertUnwindSafe(run));
+    let result = match outcome {
+        Ok(Ok(value)) => {
+            let bytes = payload(value);
+            ReptirsResult::ok(bytes)
+        }
+        Ok(Err(error)) => {
+            set_last_error_text(&error.to_json());
+            ReptirsResult::error(&error)
+        }
+        Err(panic_payload) => {
+            let error = panic_error(&panic_message(&panic_payload));
+            set_last_error_text(&error.to_json());
+            ReptirsResult::error(&error)
+        }
+    };
+    Box::into_raw(Box::new(result))
+}
+
+/// Validates a data graph against a SHACL shapes graph (in-memory native
+/// mode; SHACL-SPARQL constraints evaluated in memory, `SERVICE` refused).
+///
+/// Both graphs are `(pointer, length)` byte pairs with a format name; the
+/// payload is the structured validation report JSON
+/// (`{"format":"shacl","version":"1.2","conforms":bool,"counts":{...},
+/// "results":[...]}`).
+#[no_mangle]
+pub extern "C" fn reptirs_shacl_validate(
+    shapes_format: *const c_char,
+    shapes: *const u8,
+    shapes_len: usize,
+    data_format: *const c_char,
+    data: *const u8,
+    data_len: usize,
+    options_json: *const c_char,
+) -> *mut ReptirsResult {
+    abi_result(
+        || {
+            let shapes_format = format_from_c(shapes_format)?;
+            let data_format = format_from_c(data_format)?;
+            let options_text = optional_cstr(options_json, "options_json")?;
+            let options = shacl_options_from_json(options_text.as_deref())?;
+            let shapes = input_slice(shapes, shapes_len)?;
+            let data = input_slice(data, data_len)?;
+            let value =
+                crate::shacl::shacl_validate(shapes, shapes_format, data, data_format, &options)?;
+            serde_json::to_vec(&value).map_err(|error| {
+                Error::internal(format!("SHACL report serialization failed: {error}"))
+            })
+        },
+        |bytes| bytes,
+    )
+}
+
+/// Introspects a SHACL shapes graph and returns the structured shape JSON.
+#[no_mangle]
+pub extern "C" fn reptirs_shacl_introspect(
+    shapes_format: *const c_char,
+    shapes: *const u8,
+    shapes_len: usize,
+    options_json: *const c_char,
+) -> *mut ReptirsResult {
+    abi_result(
+        || {
+            let shapes_format = format_from_c(shapes_format)?;
+            let options_text = optional_cstr(options_json, "options_json")?;
+            let options = shacl_options_from_json(options_text.as_deref())?;
+            let shapes = input_slice(shapes, shapes_len)?;
+            let value = crate::shacl::shacl_introspect(shapes, shapes_format, &options)?;
+            serde_json::to_vec(&value).map_err(|error| {
+                Error::internal(format!("SHACL introspection serialization failed: {error}"))
+            })
+        },
+        |bytes| bytes,
+    )
+}
+
+/// Validates an RDF data graph against a ShEx schema and shape map.
+///
+/// The payload is the structured validation report JSON
+/// (`{"format":"shex","version":"2.1","conforms":bool,"counts":{...},
+/// "results":[...]}`).
+#[no_mangle]
+pub extern "C" fn reptirs_shex_validate(
+    schema: *const u8,
+    schema_len: usize,
+    data_format: *const c_char,
+    data: *const u8,
+    data_len: usize,
+    shapemap: *const u8,
+    shapemap_len: usize,
+    options_json: *const c_char,
+) -> *mut ReptirsResult {
+    abi_result(
+        || {
+            let data_format = format_from_c(data_format)?;
+            let options_text = optional_cstr(options_json, "options_json")?;
+            let options = shex_options_from_json(options_text.as_deref())?;
+            let schema_bytes = input_slice(schema, schema_len)?;
+            let data_bytes = input_slice(data, data_len)?;
+            let shapemap_bytes = input_slice(shapemap, shapemap_len)?;
+            let shapemap = std::str::from_utf8(shapemap_bytes)
+                .map_err(|_| Error::invalid_argument("shapemap is not valid UTF-8"))?;
+            let value = crate::shex::shex_validate(
+                schema_bytes,
+                data_bytes,
+                data_format,
+                shapemap,
+                &options,
+            )?;
+            serde_json::to_vec(&value).map_err(|error| {
+                Error::internal(format!("ShEx report serialization failed: {error}"))
+            })
+        },
+        |bytes| bytes,
+    )
+}
+
+/// Introspects a ShEx schema and returns the structured shape JSON.
+#[no_mangle]
+pub extern "C" fn reptirs_shex_introspect(
+    schema: *const u8,
+    schema_len: usize,
+    options_json: *const c_char,
+) -> *mut ReptirsResult {
+    abi_result(
+        || {
+            let options_text = optional_cstr(options_json, "options_json")?;
+            let options = shex_options_from_json(options_text.as_deref())?;
+            let schema_bytes = input_slice(schema, schema_len)?;
+            let value = crate::shex::shex_introspect(schema_bytes, &options)?;
+            serde_json::to_vec(&value).map_err(|error| {
+                Error::internal(format!("ShEx introspection serialization failed: {error}"))
+            })
+        },
+        |bytes| bytes,
+    )
+}

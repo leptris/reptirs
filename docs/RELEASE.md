@@ -9,14 +9,16 @@ a feature branch — the release commit is the only place the version changes
 - [ ] `cargo fmt --check`
 - [ ] `cargo clippy --all-targets -- -D warnings`
 - [ ] `cargo test` on macOS and Linux (core, ABI, W3C RDF conformance,
-      JSON-LD conformance, SHACL/ShEx conformance)
-- [ ] `cargo test` on the MSRV lane (Rust 1.87; `rust-version = "1.87"`)
+      JSON-LD conformance, W3C SHACL core 98/98, ShExTest validation)
+- [ ] `cargo test` on the MSRV lane (Rust 1.88; `rust-version = "1.88"` —
+      required by the SHACL/ShEx rudof crates' edition-2024 let-chains)
 - [ ] C ABI smoke: `tests/c/run.sh` on macOS and Linux (links
       `libreptirs` against `include/reptirs.h`)
 - [ ] wasm bundle: `wasm-pack build --target web --out-dir pkg -- --features wasm`
       and `node scripts/wasm-smoke.mjs`
 - [ ] `python3 scripts/check_licenses.py` and
-      `python3 scripts/generate_notices.py` produce no diff
+      `python3 scripts/generate_notices.py` produce no diff (includes the
+      vendored `rbe` patch under `vendor/rbe`; see `vendor/rbe/PATCHES.md`)
 - [ ] Differential, fuzz-smoke and benchmark gates (PR 3) pass under their
       documented thresholds; baseline recorded in `benchmarks/baseline.json`
 - [ ] Capability manifest `data/engine-manifest.json`:

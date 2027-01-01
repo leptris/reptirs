@@ -4,10 +4,11 @@ name: CI
 #
 # lanes:
 # * lint        — rustfmt, clippy (-D warnings) and the dependency license gate
-# * test        — cargo test on macOS and Linux (core, ABI, W3C RDF and
-#                 JSON-LD conformance suites)
-# * conformance — explicit W3C RDF 1.1/1.2 and JSON-LD 1.1 expansion gates
-# * msrv        — cargo test on the declared MSRV (Rust 1.87)
+# * test        — cargo test on macOS and Linux (core, ABI, W3C RDF, JSON-LD,
+#                 SHACL core and ShExTest validation conformance suites)
+# * conformance — explicit W3C RDF 1.1/1.2, JSON-LD 1.1 expansion, SHACL core
+#                 and ShExTest validation gates
+# * msrv        — cargo test on the declared MSRV (Rust 1.88)
 # * wasm        — wasm32-unknown-unknown check, wasm-pack web bundle and the
 #                 Node smoke test (scripts/wasm-smoke.mjs)
 # * c-abi       — see c-abi.yml (C smoke against include/reptirs.h)
@@ -68,13 +69,17 @@ jobs:
         run: cargo test --locked --test w3c_rdf -- --nocapture
       - name: W3C JSON-LD 1.1 expansion suite
         run: cargo test --locked --test jsonld_w3c -- --nocapture
+      - name: W3C SHACL core suite
+        run: cargo test --locked --test shacl_conformance -- --nocapture
+      - name: ShExTest validation suite
+        run: cargo test --locked --test shex_conformance -- --nocapture
 
   msrv:
-    name: MSRV (Rust 1.87)
+    name: MSRV (Rust 1.88)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.87.0
+      - uses: dtolnay/rust-toolchain@1.88.0
       - name: Test on MSRV
         run: cargo test --locked
 

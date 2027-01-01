@@ -467,3 +467,153 @@ fn abi_agrees_with_the_rust_api() {
         Some(Format::NQuads)
     );
 }
+
+#[test]
+fn shacl_and_shex_cross_the_abi() {
+    let shapes = r#"
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ex: <http://example.org/> .
+ex:PersonShape a sh:NodeShape ;
+  sh:targetClass ex:Person ;
+  sh:property [ sh:path ex:name ; sh:minCount 1 ; sh:datatype <http://www.w3.org/2001/XMLSchema#string> ] .
+"#;
+    let good = "@prefix ex: <http://example.org/> .\nex:alice a ex:Person ; ex:name \"Alice\" .\n";
+    let bad = "@prefix ex: <http://example.org/> .\nex:bob a ex:Person .\n";
+    let turtle = cstr("turtle");
+
+    let report = result_text(reptirs_shacl_validate(
+        turtle.as_ptr(),
+        shapes.as_ptr(),
+        shapes.len(),
+        turtle.as_ptr(),
+        good.as_ptr(),
+        good.len(),
+        ptr::null(),
+    ));
+    let value: serde_json::Value = serde_json::from_str(&report).expect("SHACL report JSON");
+    assert_eq!(value["format"], "shacl");
+    assert_eq!(value["conforms"], true);
+
+    let report = result_text(reptirs_shacl_validate(
+        turtle.as_ptr(),
+        shapes.as_ptr(),
+        shapes.len(),
+        turtle.as_ptr(),
+        bad.as_ptr(),
+        bad.len(),
+        ptr::null(),
+    ));
+    let value: serde_json::Value = serde_json::from_str(&report).expect("SHACL report JSON");
+    assert_eq!(value["conforms"], false);
+    assert_eq!(
+        value["results"][0]["source_constraint_component"],
+        "http://www.w3.org/ns/shacl#MinCountConstraintComponent"
+    );
+    assert!(value["results"][0]["source_span"].is_null());
+
+    let introspected = result_text(reptirs_shacl_introspect(
+        turtle.as_ptr(),
+        shapes.as_ptr(),
+        shapes.len(),
+        ptr::null(),
+    ));
+    let value: serde_json::Value =
+        serde_json::from_str(&introspected).expect("SHACL introspection JSON");
+    // The node shape plus its blank-node property shape.
+    assert_eq!(value["shape_count"], 2);
+    assert_eq!(value["shapes"].as_array().expect("shapes").len(), 2);
+    let person = value["shapes"]
+        .as_array()
+        .expect("shapes")
+        .iter()
+        .find(|shape| shape["id"]["value"] == "http://example.org/PersonShape")
+        .expect("PersonShape");
+    assert_eq!(person["targets"][0]["type"], "target_class");
+    assert_eq!(person["property_shapes"][0]["min_count"], 1);
+    assert_eq!(value["shapes"][0]["property_shapes"][0]["min_count"], 1);
+
+    // sh:import is refused loudly across the ABI.
+    let import = "@prefix sh: <http://www.w3.org/ns/shacl#> .\n<http://example.org/S> a sh:NodeShape ; sh:import <http://example.org/x.ttl> .\n";
+    let (status, error_json) = result_error(reptirs_shacl_validate(
+        turtle.as_ptr(),
+        import.as_ptr(),
+        import.len(),
+        turtle.as_ptr(),
+        good.as_ptr(),
+        good.len(),
+        ptr::null(),
+    ));
+    assert_eq!(status, REPTIRS_ERROR_UNSUPPORTED);
+    let error: serde_json::Value = serde_json::from_str(&error_json).expect("error JSON");
+    assert_eq!(error["kind"], "shacl_import_unsupported");
+
+    // Invalid options JSON is an invalid_argument.
+    let bogus = cstr("{not json");
+    let (status, error_json) = result_error(reptirs_shacl_introspect(
+        turtle.as_ptr(),
+        shapes.as_ptr(),
+        shapes.len(),
+        bogus.as_ptr(),
+    ));
+    assert_eq!(status, REPTIRS_ERROR_INVALID_ARGUMENT);
+    assert!(error_json.contains("invalid_argument"));
+
+    // ShEx validation and introspection.
+    let schema = "prefix : <http://example.org/>\nprefix xsd: <http://www.w3.org/2001/XMLSchema#>\n:Person { :name xsd:string }\n";
+    let shex_good = "@prefix : <http://example.org/> .\n:alice :name \"Alice\" .\n";
+    let shex_bad = "@prefix : <http://example.org/> .\n:bob :name 42 .\n";
+    let map_ok = ":alice@:Person";
+    let report = result_text(reptirs_shex_validate(
+        schema.as_ptr(),
+        schema.len(),
+        turtle.as_ptr(),
+        shex_good.as_ptr(),
+        shex_good.len(),
+        map_ok.as_ptr(),
+        map_ok.len(),
+        ptr::null(),
+    ));
+    let value: serde_json::Value = serde_json::from_str(&report).expect("ShEx report JSON");
+    assert_eq!(value["format"], "shex");
+    assert_eq!(value["conforms"], true);
+
+    let map_bad = ":bob@:Person";
+    let report = result_text(reptirs_shex_validate(
+        schema.as_ptr(),
+        schema.len(),
+        turtle.as_ptr(),
+        shex_bad.as_ptr(),
+        shex_bad.len(),
+        map_bad.as_ptr(),
+        map_bad.len(),
+        ptr::null(),
+    ));
+    let value: serde_json::Value = serde_json::from_str(&report).expect("ShEx report JSON");
+    assert_eq!(value["conforms"], false);
+    assert_eq!(value["results"][0]["status"], "nonconformant");
+    assert!(value["results"][0]["source_span"].is_null());
+
+    let introspected = result_text(reptirs_shex_introspect(
+        schema.as_ptr(),
+        schema.len(),
+        ptr::null(),
+    ));
+    let value: serde_json::Value =
+        serde_json::from_str(&introspected).expect("ShEx introspection JSON");
+    assert_eq!(value["shape_count"], 1);
+    assert_eq!(
+        value["shapes"][0]["summary"]["constraints"][0]["predicate"],
+        "http://example.org/name"
+    );
+
+    // IMPORT refused loudly.
+    let import = "IMPORT <http://example.org/other>\n:S { :p . }\n";
+    let (status, error_json) = result_error(reptirs_shex_introspect(
+        import.as_ptr(),
+        import.len(),
+        ptr::null(),
+    ));
+    assert_eq!(status, REPTIRS_ERROR_UNSUPPORTED);
+    let error: serde_json::Value = serde_json::from_str(&error_json).expect("error JSON");
+    assert_eq!(error["kind"], "shex_import_unsupported");
+}

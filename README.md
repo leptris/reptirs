@@ -17,7 +17,7 @@ implementation through three surfaces:
 | --- | --- | --- |
 | [#1](https://github.com/leptris/reptirs/issues/1) | Bootstrap: crate, model, C ABI, wasm, manifest, CI, notices/SBOM | delivered (PR 1) |
 | [#2](https://github.com/leptris/reptirs/issues/2) | Syntaxes: N-Quads, N-Triples, Turtle, TriG, RDF/XML, JSON-LD 1.1 | delivered (PR 1) |
-| [#3](https://github.com/leptris/reptirs/issues/3) | SHACL and ShEx parsing, validation, introspection | PR 2 |
+| [#3](https://github.com/leptris/reptirs/issues/3) | SHACL and ShEx parsing, validation, introspection | delivered (PR 2) |
 | [#4](https://github.com/leptris/reptirs/issues/4) | Conformance, differential, fuzz and benchmark gates | PR 3 |
 
 ## Formats
@@ -91,6 +91,132 @@ impl DocumentLoader for MyLoader {
 let options = JsonLdOptions::default().with_loader(LoaderHook::new(MyLoader));
 ```
 
+## SHACL and ShEx
+
+Both validation engines expose the same three phases — parse, introspect,
+validate — through the Rust crate, the C ABI and wasm.
+
+```rust
+use reptirs::shacl::{shacl_introspect, shacl_validate, ShaclOptions};
+use reptirs::shex::{shex_introspect, shex_validate, ShexOptions};
+use reptirs::Format;
+
+let shapes = r#"
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ex: <http://example.org/> .
+ex:PersonShape a sh:NodeShape ;
+  sh:targetClass ex:Person ;
+  sh:property [ sh:path ex:name ; sh:minCount 1 ; sh:datatype <http://www.w3.org/2001/XMLSchema#string> ] .
+"#;
+let data = "@prefix ex: <http://example.org/> .\nex:bob a ex:Person .\n";
+
+let report = shacl_validate(
+    shapes.as_bytes(), Format::Turtle,
+    data.as_bytes(), Format::Turtle,
+    &ShaclOptions::default(),
+)?;
+assert_eq!(report["conforms"], false);
+assert_eq!(report["results"][0]["source_constraint_component"],
+    "http://www.w3.org/ns/shacl#MinCountConstraintComponent");
+
+let shapes_json = shacl_introspect(shapes.as_bytes(), Format::Turtle, &ShaclOptions::default())?;
+assert_eq!(shapes_json["shape_count"], 2);
+
+let schema = "prefix : <http://example.org/>\nprefix xsd: <http://www.w3.org/2001/XMLSchema#>\n:Person { :name xsd:string }\n";
+let shex_report = shex_validate(
+    schema.as_bytes(),
+    b"@prefix : <http://example.org/> .\n:alice :name \"Alice\" .\n",
+    Format::Turtle,
+    ":alice@:Person",
+    &ShexOptions::default(),
+)?;
+assert_eq!(shex_report["conforms"], true);
+let shex_json = shex_introspect(schema.as_bytes(), &ShexOptions::default())?;
+# Ok::<(), reptirs::Error>(())
+```
+
+Both validators report a structured document:
+
+```json
+{
+  "format": "shacl", "version": "1.2", "conforms": false,
+  "counts": {"violations": 1},
+  "results": [{
+    "severity": "violation",
+    "focus_node": {"term_type": "named_node", "value": "http://example.org/bob"},
+    "path": {"type": "predicate", "iri": "http://example.org/name"},
+    "source_constraint_component": "http://www.w3.org/ns/shacl#MinCountConstraintComponent",
+    "message": [{"value": "Less than 1 values"}],
+    "source_span": null
+  }]
+}
+```
+
+ShEx reports have the same envelope (`format: "shex"`, `version: "2.1"`,
+`conforms`, `counts`, `results`) with per-result `focus_node`, `shape`,
+`status` (`conformant` / `nonconformant` / `pending` / `inconsistent`),
+`severity` (`info` / `violation`), `message`, `source_shape`, `app_info`
+(engine evidence), and `value` / `path` / `source_constraint_component` /
+`source_span` as `null` (the ShEx engine validates graphs, not source
+positions).
+
+### Introspection
+
+`shacl_introspect` / `reptirs_shacl_introspect` / `shaclIntrospect` return
+the shapes graph as JSON: `format`, `version`, `shape_count`, `prefixes`,
+and a deterministically ordered `shapes` array (blank-node labels are
+canonicalized with RDFC-1.0 so the output is identical across parses and
+surfaces). Each shape carries its `shape_kind` (`node_shape` /
+`property_shape`), `targets` (`target_node`, `target_class`,
+`target_subjects_of`, `target_objects_of`), `severity`, `messages`, and its
+constraints: property `path` (predicate / inverse / sequence / alternative /
+zero-or-more / one-or-more / zero-or-one), `min_count`, `max_count`,
+`datatype`, `class`, `node_kind`, `in`, `pattern` / `pattern_flags`,
+`closed` / `ignored_properties`, `node_shape`, `property_shapes`,
+`not_shape`, `and_shapes`, `or_shapes`, `xone_shapes`, qualified value
+shapes, `min_inclusive`/`max_inclusive`/`min_exclusive`/`max_exclusive`,
+`min_length`/`max_length`, `has_value`, `unique_lang`, `language_in`,
+`equals`/`disjoint`/`less_than`/`less_than_or_equals`, and cyclic references
+as `{"id": ..., "ref": true}`.
+
+`shex_introspect` / `reptirs_shex_introspect` / `shexIntrospect` return
+`format`, `version`, `shape_count`, `start`, `prefixes`, and a sorted
+`shapes` array with the ShExJ form (`shape_expr`) plus a normalized
+`summary`: `closed`, `extra`, `extends`, and flattened `constraints`
+(`predicate`, `inverse`, `negated`, `min`/`max`/`cardinality`, and a
+`value_expr` with `node_kind`, `datatype`, `pattern`/`flags`, a normalized
+value set `in` as `{"kind":"iri","iri":...}` / literal objects, `facets`,
+`shape_or`/`shape_and`/`shape_not`/`ref`).
+
+### Options and safe defaults
+
+- `ShaclOptions`: `base_iri`, `data_base_iri`, `limits`, `allow_sparql`
+  (default `true`: SHACL-SPARQL constraints evaluate in memory against the
+  graph), `include_details`, and `recursion` (`none` | `lfp` | `gfp`).
+- `ShexOptions`: `base_iri`, `data_base_iri`, `syntax` (`shexc` | `shexj`),
+  `limits`, optional `max_steps`, `include_conformant` (default `true`).
+- **No network**: SHACL `sh:import` is refused
+  (`shacl_import_unsupported`), `SERVICE` is disabled (`allow_service:
+  false`), and ShEx `IMPORT` / `EXTERNAL` shapes are refused
+  (`shex_import_unsupported`, `shex_external_shape_unsupported`).
+- **Single graph**: datasets with named graphs are refused
+  (`named_graphs_not_supported_for_shacl` /
+  `named_graphs_not_supported_for_shex`) rather than validating one graph
+  silently.
+- **Unsupported constructs are loud**: `sh:import`, disabled `sh:sparql`,
+  ShEx semantic actions (parsed but not executed; entries with
+  `extensionResults` are not asserted by the conformance runner), and
+  external shape references all produce structured errors or are documented
+  skips — never silent conformance.
+- **Hazard limits**: `max_input_bytes`, `max_depth`, `max_quads`,
+  `max_recursion`, `max_validation_results` and `max_time_ms` apply; a
+  result count above `max_validation_results` is a `limit_exceeded` error,
+  never a silent truncation. ShEx also accepts `max_steps` (engine step
+  budget; `null` = unlimited).
+- **Source spans**: validation results carry `source_span: null` (engines
+  validate RDF graphs, not token streams). ShExC syntax errors carry a
+  1-based line/column span. See "Known gaps" for the source span limitation.
+
 ## RDF/XML DTD policy
 
 - **No DTD by default**: any `DOCTYPE` declaration is refused with a
@@ -115,8 +241,8 @@ Every parser, serializer and validator runs under `Limits` (defaults shown;
 | `max_quads` | 5,000,000 | quads produced by a parse/stream |
 | `max_nodes` | 10,000,000 | JSON-LD values visited by expansion |
 | `max_context_depth` | 16 | JSON-LD remote-context chaining (expansion) |
-| `max_recursion` | 64 | SHACL/ShEx recursive shape evaluation (PR 2) |
-| `max_validation_results` | 10,000 | SHACL/ShEx result cap (PR 2) |
+| `max_recursion` | 64 | SHACL/ShEx recursive shape evaluation |
+| `max_validation_results` | 10,000 | SHACL/ShEx result cap |
 | `max_time_ms` | 0 (unlimited) | wall-clock budget of a parse/validation |
 
 Limit refusals are structured errors: `code: "limit_exceeded"`, `kind` and
@@ -169,10 +295,11 @@ The C ABI exposes: `reptirs_abi_version`, `reptirs_version`,
 `reptirs_default_limits_json`, `reptirs_error_code_name`, opaque
 `reptirs_dataset` / `reptirs_result` handles, `reptirs_parse`,
 `reptirs_dataset_serialize`, `reptirs_dataset_to_json`,
-`reptirs_jsonld_expand`, the result accessors, and the thread-local
-`reptirs_last_error` / `reptirs_last_error_json` (structured error JSON,
-freed with `reptirs_string_free`). Every entry point is panic-safe and
-rejects NULL/bad lengths with `REPTIRS_ERROR_INVALID_ARGUMENT`.
+`reptirs_jsonld_expand`, `reptirs_shacl_validate`, `reptirs_shacl_introspect`,
+`reptirs_shex_validate`, `reptirs_shex_introspect`, the result accessors, and
+the thread-local `reptirs_last_error` / `reptirs_last_error_json` (structured
+error JSON, freed with `reptirs_string_free`). Every entry point is
+panic-safe and rejects NULL/bad lengths with `REPTIRS_ERROR_INVALID_ARGUMENT`.
 
 ## wasm
 
@@ -185,9 +312,12 @@ Exports: `version`, `abi_version`, `manifest_json`, `default_limits_json`,
 `parse(format, input, optionsJson?) -> RdfDataset`, `parseToNquads`,
 `parseToJson`, `parseBytes(format, Uint8Array, optionsJson?)`,
 `serializeDatasetJson`, `jsonldExpand`, `jsonldToRdf`, `jsonldToNquads`,
-and the `RdfDataset` class (`len`, `isEmpty`, `toJson`, `prefixesJson`,
-`serialize(format, optionsJson?)`, `nquads()`). Thrown JS `Error` messages
-are the structured error JSON.
+`shaclValidate(shapes, shapesFormat, data, dataFormat, optionsJson?)`,
+`shaclIntrospect(shapes, shapesFormat, optionsJson?)`,
+`shexValidate(schema, data, dataFormat, shapemap, optionsJson?)`,
+`shexIntrospect(schema, optionsJson?)`, and the `RdfDataset` class (`len`,
+`isEmpty`, `toJson`, `prefixesJson`, `serialize(format, optionsJson?)`,
+`nquads()`). Thrown JS `Error` messages are the structured error JSON.
 
 ## Capability manifest
 
@@ -196,9 +326,14 @@ in the crate and served by `reptirs::manifest_json()`, the C ABI
 `reptirs_manifest_json()` and the wasm `manifest_json()`.
 `EngineManifest::parse` validates schema, SPI version 1, ABI version 1,
 engine name/implementation and format uniqueness, and the test suite pins
-it. The `corpus_tag` names the pinned conformance corpora
-(`w3c-rdf-tests-d50a268+jsonld-api-fd4f7eb`, see
-`tests/fixtures/PROVENANCE.md`).
+it. The manifest declares the RDF syntaxes, JSON-LD, SHACL (`shacl`, SHACL
+1.2 Core features) and ShEx (`shex`, ShEx 2.1 features) faces, plus the
+engine features (`rdf`, `jsonld`, `streaming`, `spans`, `limits`,
+`reject-doctype`, `reject-external-entities`, `no-network-default`,
+`rdf-12`, `shacl`, `shex`, `introspection`). The `corpus_tag` names the
+pinned conformance corpora
+(`w3c-rdf-tests-d50a268+jsonld-api-fd4f7eb+data-shapes-4a16a16+shexTest-1d01117`,
+see `tests/fixtures/PROVENANCE.md`).
 
 ## Conformance
 
@@ -216,6 +351,21 @@ Vendored fixtures and pins: [`tests/fixtures/PROVENANCE.md`](tests/fixtures/PROV
   while still carrying a rejecting structured error.
 - Runs the full upstream JSON-LD suite when
   `REPTIRS_JSONLD_W3C_TESTS=/path/to/json-ld-api/tests`.
+- **W3C SHACL core test suite** (`cargo test --test shacl_conformance`):
+  98 / 98 approved `sht:Validate` entries pass (vendored
+  `data-shapes-test-suite/tests/core`, commit `4a16a16`).
+- **ShExTest validation suite** (`cargo test --test shex_conformance`):
+  1131 / 1309 entries pass; 178 documented skips (reported in the test
+  output): 110 non-approved (`mf:proposed`), 27 semantic actions (parsed
+  but not executed), 18 `IMPORT` entries (refused by the no-network
+  default), 9 entries with no single shape label, 6 with a structured
+  literal-focus object, 6 whose Turtle data uses syntactically valid but
+  non-well-formed BCP47 language tags (`@fr-be-fbcl`, `@en-fr-jura`; upstream
+  `oxttl` validates BCP47 well-formedness), and 2 non-IRI shape labels.
+  Every remaining entry runs and agrees with the expected conformance. Set
+  `REPTIRS_SHEX_TEST_DIR=/path/to/shexTest` to run the full upstream suite,
+  `REPTIRS_SHEX_TEST_FILTER=<name>` to focus one entry, and
+  `REPTIRS_SHEX_MAX_STEPS=n` to exercise the engine step budget.
 
 ## Known gaps and upstream limits
 
@@ -234,8 +384,33 @@ Vendored fixtures and pins: [`tests/fixtures/PROVENANCE.md`](tests/fixtures/PROV
 - RDF/XML serializer cannot express all graphs (invalid QNames) and refuses
   named graphs; N-Triples/Turtle/RDF/XML serializers refuse named-graph
   datasets rather than silently dropping them.
-- SHACL/ShEx faces are added in PR 2; fuzz/benchmark/differential gates in
-  PR 3.
+- SHACL: `sh:import` is refused (`shacl_import_unsupported`), SPARQL
+  `SERVICE` is disabled, SHACL-SPARQL shapes are refused when
+  `allow_sparql: false`, and named-graph datasets are refused. The
+  SHACL-SPARQL and SHACL-AF test suites are not vendored or claimed; only
+  the SHACL core suite (98 tests) gates conformance. SHACL-SPARQL
+  constraints run in memory with `allow_service: false`; custom constraint
+  components and `sh:js` are not implemented.
+- ShEx: `IMPORT` and `EXTERNAL` shapes are refused (no remote fetch);
+  semantic actions are parsed but not executed; validation results carry
+  `value` / `path` / `source_constraint_component` / `source_span` as
+  `null` and attach engine evidence under `app_info` (the ShEx engine
+  tracks conformance per `(node, shape)`, not a per-constraint value path).
+  Shape-map files are not read from disk by the conformance runner (inline
+  shape maps only).
+- Validation results carry `source_span: null` on every surface: both
+  engines validate RDF graphs, which do not retain source positions.
+  Syntax errors in ShExC and all six RDF syntaxes carry spans.
+- Vendored `rbe` patch (`vendor/rbe/PATCHES.md`): `rbe` 0.3.59 recursed
+  once per cardinality-rejected cartesian-product candidate, overflowing the
+  stack on shapes with repeated predicates (e.g. `8dot5a2b1c` in
+  ShExTest); reptirs patches `IterCartesianProduct::next` to iterate. The
+  crate is pinned via `[patch.crates-io]`; drop the patch when an upstream
+  release contains the iterative fix.
+- MSRV: the crate requires Rust 1.88 because the rudof/shacl crate family
+  uses edition-2024 let-chains (the Oxigraph RDF 1.2 line and the rest of
+  reptirs build on 1.87). `cargo +1.88.0 test --locked` is the MSRV gate.
+- Fuzz, differential and benchmark gates are added in PR 3.
 
 ## Development
 
@@ -249,8 +424,10 @@ python3 scripts/generate_notices.py
 python3 scripts/sbom.py --output sbom.cdx.json
 ```
 
-MSRV: Rust 1.87 (`rust-version = "1.87"` in `Cargo.toml`, proven by the
-`msrv` CI lane).
+MSRV: Rust 1.88 (`rust-version = "1.88"` in `Cargo.toml`, proven by the
+`msrv` CI lane). The core RDF/JSON-LD engine builds on 1.87, but the
+SHACL/ShEx crates (`shacl`, `shex_ast`, `shex_validation`, `rudof_*` 0.3.59)
+use edition-2024 let-chains, so the crate MSRV is 1.88.
 
 ## License
 

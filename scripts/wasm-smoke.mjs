@@ -23,6 +23,8 @@ assert.equal(manifest.name, "reptirs");
 assert.equal(manifest.implementation, "rust");
 assert.ok(manifest.formats.some((format) => format.format === "rdf"));
 assert.ok(manifest.formats.some((format) => format.format === "jsonld"));
+assert.ok(manifest.formats.some((format) => format.format === "shacl"));
+assert.ok(manifest.formats.some((format) => format.format === "shex"));
 const limits = JSON.parse(reptirs.default_limits_json());
 assert.equal(limits.max_input_bytes, 67108864);
 assert.equal(limits.max_quads, 5000000);
@@ -130,5 +132,62 @@ assert.throws(
 const allowed = reptirs.parse("rdf-xml", dtd, JSON.stringify({ allow_dtd: true }));
 assert.equal(allowed.len, 1);
 allowed.free();
+
+// SHACL validation and introspection across wasm.
+const shaclShapes =
+  "@prefix sh: <http://www.w3.org/ns/shacl#> .\n" +
+  "@prefix ex: <http://example.org/> .\n" +
+  "ex:PersonShape a sh:NodeShape ; sh:targetClass ex:Person ;\n" +
+  "  sh:property [ sh:path ex:name ; sh:minCount 1 ] .\n";
+const shaclGood = "@prefix ex: <http://example.org/> .\nex:alice a ex:Person ; ex:name \"Alice\" .\n";
+const shaclBad = "@prefix ex: <http://example.org/> .\nex:bob a ex:Person .\n";
+const shaclOk = JSON.parse(reptirs.shaclValidate(shaclShapes, "turtle", shaclGood, "turtle"));
+assert.equal(shaclOk.format, "shacl");
+assert.equal(shaclOk.conforms, true);
+const shaclFail = JSON.parse(reptirs.shaclValidate(shaclShapes, "turtle", shaclBad, "turtle"));
+assert.equal(shaclFail.conforms, false);
+assert.equal(shaclFail.results[0].focus_node.value, "http://example.org/bob");
+assert.equal(shaclFail.results[0].source_constraint_component, "http://www.w3.org/ns/shacl#MinCountConstraintComponent");
+assert.equal(shaclFail.results[0].source_span, null);
+const shaclShapesJson = JSON.parse(reptirs.shaclIntrospect(shaclShapes, "turtle"));
+assert.equal(shaclShapesJson.shape_count, 2);
+const personShape = shaclShapesJson.shapes.find(
+  (shape) => shape.id?.value === "http://example.org/PersonShape"
+);
+assert.ok(personShape);
+assert.equal(personShape.targets[0].type, "target_class");
+assert.equal(personShape.property_shapes[0].min_count, 1);
+assert.throws(
+  () =>
+    reptirs.shaclValidate(
+      "@prefix sh: <http://www.w3.org/ns/shacl#> .\n<http://example.org/S> a sh:NodeShape ; sh:import <http://example.org/x.ttl> .\n",
+      "turtle",
+      shaclGood,
+      "turtle"
+    ),
+  (error) => JSON.parse(error.message).kind === "shacl_import_unsupported"
+);
+
+// ShEx validation and introspection across wasm.
+const shexSchema =
+  "prefix : <http://example.org/>\nprefix xsd: <http://www.w3.org/2001/XMLSchema#>\n:Person { :name xsd:string }\n";
+const shexOk = JSON.parse(
+  reptirs.shexValidate(shexSchema, "@prefix : <http://example.org/> .\n:alice :name \"Alice\" .\n", "turtle", ":alice@:Person")
+);
+assert.equal(shexOk.format, "shex");
+assert.equal(shexOk.conforms, true);
+const shexFail = JSON.parse(
+  reptirs.shexValidate(shexSchema, "@prefix : <http://example.org/> .\n:bob :name 42 .\n", "turtle", ":bob@:Person")
+);
+assert.equal(shexFail.conforms, false);
+assert.equal(shexFail.results[0].status, "nonconformant");
+const shexSchemaJson = JSON.parse(reptirs.shexIntrospect(shexSchema));
+assert.equal(shexSchemaJson.shape_count, 1);
+assert.equal(shexSchemaJson.shapes[0].id, "http://example.org/Person");
+assert.equal(shexSchemaJson.shapes[0].summary.constraints[0].predicate, "http://example.org/name");
+assert.throws(
+  () => reptirs.shexIntrospect("IMPORT <http://example.org/other>\n:S { :p . }\n"),
+  (error) => JSON.parse(error.message).code === "unsupported"
+);
 
 console.log("reptirs wasm smoke: all checks passed");
