@@ -1,0 +1,45 @@
+name: C ABI
+
+# Builds libreptirs (the reptirs cdylib) and compiles + runs the C smoke
+# test (tests/c/smoke.c) against include/reptirs.h on Linux and macOS.
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "include/**"
+      - "tests/c/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/c-abi.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "include/**"
+      - "tests/c/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/c-abi.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: c-abi-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: C ABI smoke (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build libreptirs and run the C smoke test
+        run: bash tests/c/run.sh

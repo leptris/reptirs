@@ -1,0 +1,99 @@
+name: CI
+
+# reptirs — Rust-native RDF 1.2 engine for the leptris family.
+#
+# lanes:
+# * lint        — rustfmt, clippy (-D warnings) and the dependency license gate
+# * test        — cargo test on macOS and Linux (core, ABI, W3C RDF and
+#                 JSON-LD conformance suites)
+# * conformance — explicit W3C RDF 1.1/1.2 and JSON-LD 1.1 expansion gates
+# * msrv        — cargo test on the declared MSRV (Rust 1.87)
+# * wasm        — wasm32-unknown-unknown check, wasm-pack web bundle and the
+#                 Node smoke test (scripts/wasm-smoke.mjs)
+# * c-abi       — see c-abi.yml (C smoke against include/reptirs.h)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Format, clippy and license gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format check
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: License gate
+        run: python3 scripts/check_licenses.py
+      - name: Notices are up to date
+        run: |
+          python3 scripts/generate_notices.py --output /tmp/THIRD_PARTY_LICENSES.md
+          diff -u THIRD_PARTY_LICENSES.md /tmp/THIRD_PARTY_LICENSES.md
+
+  test:
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test
+        run: cargo test --locked
+
+  conformance:
+    name: W3C conformance gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: W3C RDF 1.1/1.2 syntax and eval suites
+        run: cargo test --locked --test w3c_rdf -- --nocapture
+      - name: W3C JSON-LD 1.1 expansion suite
+        run: cargo test --locked --test jsonld_w3c -- --nocapture
+
+  msrv:
+    name: MSRV (Rust 1.87)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.87.0
+      - name: Test on MSRV
+        run: cargo test --locked
+
+  wasm:
+    name: wasm bundle and Node smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install wasm-pack
+        run: cargo install wasm-pack --locked
+      - name: Check the wasm face
+        run: cargo check --locked --target wasm32-unknown-unknown --features wasm
+      - name: Build the web bundle
+        run: wasm-pack build --target web --out-dir pkg -- --features wasm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Node smoke test
+        run: node scripts/wasm-smoke.mjs
