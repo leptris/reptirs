@@ -1,0 +1,72 @@
+{
+  "schema": "moxml.engine-manifest/1",
+  "name": "reptirs",
+  "implementation": "rust",
+  "spi_version": 1,
+  "abi_version": 1,
+  "engine_version_min": "0.1.0",
+  "crate_name": "reptirs",
+  "formats": [
+    {
+      "format": "rdf",
+      "spec": "RDF 1.2 Concepts and Abstract Syntax",
+      "spec_version": "1.2",
+      "features": [
+        "dataset",
+        "terms",
+        "triple-terms",
+        "reification",
+        "directional-language-tags",
+        "quads",
+        "named-graphs",
+        "prefixes",
+        "n-quads",
+        "n-triples",
+        "turtle",
+        "trig",
+        "rdf-xml",
+        "streaming",
+        "spans",
+        "limits",
+        "reject-doctype",
+        "reject-external-entities"
+      ]
+    },
+    {
+      "format": "jsonld",
+      "spec": "JSON-LD 1.1",
+      "spec_version": "1.1",
+      "features": [
+        "expansion",
+        "to-rdf",
+        "from-rdf",
+        "context-processing",
+        "document-loader-policy",
+        "no-network-default",
+        "streaming"
+      ]
+    }
+  ],
+  "features": [
+    "rdf",
+    "jsonld",
+    "streaming",
+    "spans",
+    "limits",
+    "reject-doctype",
+    "reject-external-entities",
+    "no-network-default",
+    "rdf-12"
+  ],
+  "limits": {
+    "max_input_bytes": 67108864,
+    "max_depth_default": 128,
+    "max_quads_default": 5000000,
+    "max_nodes_default": 10000000,
+    "max_context_depth_default": 16,
+    "max_recursion_default": 64,
+    "max_validation_results_default": 10000,
+    "max_time_ms_default": 0
+  },
+  "corpus_tag": "w3c-rdf-tests-d50a268+jsonld-api-fd4f7eb"
+}

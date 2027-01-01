@@ -1,0 +1,47 @@
+[package]
+name = "reptirs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+description = "Rust-native RDF 1.2 engine for the leptris family — RDF dataset model, N-Quads/N-Triples/Turtle/TriG/RDF-XML/JSON-LD parsers and serializers, C ABI and wasm exports"
+license = "MIT"
+repository = "https://github.com/leptris/reptirs"
+homepage = "https://www.leptris.org"
+readme = "README.md"
+keywords = ["rdf", "n-quads", "turtle", "json-ld", "jsonld"]
+categories = ["parser-implementations", "encoding"]
+exclude = [".github/", "docs/", "scripts/", "tests/fixtures/", "pkg/"]
+
+[lib]
+name = "reptirs"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+oxrdf = { version = "0.3.6", features = ["rdf-12"] }
+oxrdfxml = { version = "0.2.6", features = ["rdf-12"] }
+oxjsonld = { version = "0.2.8", features = ["rdf-12"] }
+oxrdfio = { version = "0.2.8", features = ["rdf-12"] }
+oxsdatatypes = "0.2.5"
+oxttl = { version = "0.2.6", features = ["rdf-12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = { version = "0.2", optional = true }
+getrandom = { version = "0.3", features = ["wasm_js"] }
+getrandom-04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+
+[dev-dependencies]
+# rdfc-10 enables RDFC-1.0 canonicalization for dataset-isomorphism checks in
+# the conformance tests. Its sha2 dependency is pinned to 0.11.0 in Cargo.lock
+# (sha2 0.11.1+ requires Rust 1.88; this crate's MSRV is 1.87).
+oxrdf = { version = "0.3.6", features = ["rdf-12", "rdfc-10"] }
+
+[features]
+default = ["rdf-12"]
+rdf-12 = ["oxrdf/rdf-12", "oxrdfxml/rdf-12", "oxjsonld/rdf-12", "oxrdfio/rdf-12", "oxttl/rdf-12"]
+wasm = ["dep:wasm-bindgen"]
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false

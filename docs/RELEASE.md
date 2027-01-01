@@ -1,0 +1,45 @@
+# Release checklist
+
+Releases are cut from a tagged commit on `main`; never hand-bump versions in
+a feature branch — the release commit is the only place the version changes
+(release-plz convention).
+
+## Pre-release gates (all must be green on the tagged commit)
+
+- [ ] `cargo fmt --check`
+- [ ] `cargo clippy --all-targets -- -D warnings`
+- [ ] `cargo test` on macOS and Linux (core, ABI, W3C RDF conformance,
+      JSON-LD conformance, SHACL/ShEx conformance)
+- [ ] `cargo test` on the MSRV lane (Rust 1.87; `rust-version = "1.87"`)
+- [ ] C ABI smoke: `tests/c/run.sh` on macOS and Linux (links
+      `libreptirs` against `include/reptirs.h`)
+- [ ] wasm bundle: `wasm-pack build --target web --out-dir pkg -- --features wasm`
+      and `node scripts/wasm-smoke.mjs`
+- [ ] `python3 scripts/check_licenses.py` and
+      `python3 scripts/generate_notices.py` produce no diff
+- [ ] Differential, fuzz-smoke and benchmark gates (PR 3) pass under their
+      documented thresholds; baseline recorded in `benchmarks/baseline.json`
+- [ ] Capability manifest `data/engine-manifest.json`:
+      - `engine_version_min` equals the crate version being released
+      - `abi_version` matches `REPTIRS_ABI_VERSION` in `include/reptirs.h`
+      - `corpus_tag` names the pinned conformance corpora (see
+        `tests/fixtures/PROVENANCE.md`)
+      - formats/features/limits reflect what this release serves
+      - the manifest validates (`EngineManifest::parse` test)
+
+## Release artifacts
+
+- [ ] Crate `reptirs` published (Cargo.toml `license = "MIT"`).
+- [ ] Per-platform C ABI archives (`libreptirs` shared/static library +
+      `reptirs.h`) attached to the GitHub release.
+- [ ] wasm bundle (`pkg/`) attached to the GitHub release for moxml-ts.
+- [ ] `sbom.cdx.json` (`python3 scripts/sbom.py --output sbom.cdx.json`)
+      and `THIRD_PARTY_LICENSES.md` attached to the GitHub release.
+- [ ] Downstream pins updated in the same wave: moxml-rs
+      (`data/engines/`), moxml/canon RDF integration, moxml-ts wasm bundle.
+
+## Post-release
+
+- [ ] `main` tag matches the released commit (`git ls-tree` check).
+- [ ] Conformance report (pass counts and documented skips) updated in the
+      README.
