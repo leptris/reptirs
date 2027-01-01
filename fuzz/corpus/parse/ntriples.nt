@@ -1,0 +1,2 @@
+<http://example.org/s> <http://example.org/p> "v"@en--ltr .
+<http://example.org/s> <http://example.org/p> <<( <http://example.org/a> <http://example.org/b> "o" )>> .

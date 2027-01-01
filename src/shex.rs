@@ -385,6 +385,96 @@ fn check_ast_depth(ast: &shex_ast::Schema, limits: &Limits) -> Result<()> {
     Ok(())
 }
 
+/// Bounds the delimiter nesting of ShExC input before the upstream parser
+/// (which recurses per nesting level and can overflow the stack on hostile
+/// input). String literals, comments and IRIs are skipped; `<<( ... )>>`
+/// triple terms count as one level.
+fn check_shex_nesting(text: &str, limits: &Limits) -> Result<()> {
+    if limits.max_depth == 0 {
+        return Ok(());
+    }
+    let bytes = text.as_bytes();
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut in_iri = false;
+    let mut comment = false;
+    let mut escaped = false;
+    let mut index = 0usize;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if comment {
+            if byte == b'\n' {
+                comment = false;
+            }
+            index += 1;
+            continue;
+        }
+        if let Some(active) = quote {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == active {
+                quote = None;
+            }
+            index += 1;
+            continue;
+        }
+        if in_iri {
+            if byte == b'>' {
+                in_iri = false;
+            }
+            index += 1;
+            continue;
+        }
+        match byte {
+            b'#' => comment = true,
+            b'"' | b'\'' => quote = Some(byte),
+            b'<' => {
+                if bytes.get(index + 1) == Some(&b'<') && bytes.get(index + 2) == Some(&b'(') {
+                    depth += 1;
+                    if depth > limits.max_depth {
+                        let error = Error::limit(
+                            "max_depth",
+                            limits.max_depth,
+                            format!(
+                                "ShEx nesting depth {depth} exceeds max_depth ({})",
+                                limits.max_depth
+                            ),
+                        )
+                        .with_format("shex")
+                        .with_span(SourceSpan::point(position_at(bytes, index)));
+                        return Err(error);
+                    }
+                    index += 3;
+                    continue;
+                }
+                in_iri = true;
+            }
+            b'{' | b'[' | b'(' => {
+                depth += 1;
+                if depth > limits.max_depth {
+                    let error = Error::limit(
+                        "max_depth",
+                        limits.max_depth,
+                        format!(
+                            "ShEx nesting depth {depth} exceeds max_depth ({})",
+                            limits.max_depth
+                        ),
+                    )
+                    .with_format("shex")
+                    .with_span(SourceSpan::point(position_at(bytes, index)));
+                    return Err(error);
+                }
+            }
+            b'}' | b']' | b')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        index += 1;
+    }
+    Ok(())
+}
+
 /// Phase 1: parse and compile a ShEx schema (ShExC or ShExJ).
 pub fn parse_shex_schema(input: &[u8], options: &ShexOptions) -> Result<ShexSchema> {
     options.limits.check_input_len(input.len(), Some("shex"))?;
@@ -403,14 +493,25 @@ pub fn parse_shex_schema(input: &[u8], options: &ShexOptions) -> Result<ShexSche
     }
     let base = shex_base(options)?;
     let ast = match options.syntax {
-        ShexSyntax::Shexc => ShExParser::parse(text, Some(base.clone()), &base)
-            .map_err(|error| shex_parse_error(input, &error))?,
-        ShexSyntax::Shexj => shex_ast::Schema::from_json_str(text).map_err(|error| {
-            let mut out = Error::parse("shex", format!("invalid ShExJ schema: {error}"));
-            let _ = position_at(input, 0);
-            out.format = Some("shex".to_string());
-            out
-        })?,
+        ShexSyntax::Shexc => {
+            check_shex_nesting(text, &options.limits)?;
+            ShExParser::parse(text, Some(base.clone()), &base)
+                .map_err(|error| shex_parse_error(input, &error))?
+        }
+        ShexSyntax::Shexj => {
+            if let Err(mut error) =
+                crate::jsonld::check_json_depth(text.as_bytes(), &options.limits)
+            {
+                error.format = Some("shex".to_string());
+                return Err(error);
+            }
+            shex_ast::Schema::from_json_str(text).map_err(|error| {
+                let mut out = Error::parse("shex", format!("invalid ShExJ schema: {error}"));
+                let _ = position_at(input, 0);
+                out.format = Some("shex".to_string());
+                out
+            })?
+        }
     };
     reject_shex_unsupported(&ast)?;
     check_ast_depth(&ast, &options.limits)?;

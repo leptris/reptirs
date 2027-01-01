@@ -6,8 +6,11 @@ name: CI
 # * lint        — rustfmt, clippy (-D warnings) and the dependency license gate
 # * test        — cargo test on macOS and Linux (core, ABI, W3C RDF, JSON-LD,
 #                 SHACL core and ShExTest validation conformance suites)
-# * conformance — explicit W3C RDF 1.1/1.2, JSON-LD 1.1 expansion, SHACL core
-#                 and ShExTest validation gates
+# * conformance — explicit W3C RDF 1.1/1.2, JSON-LD 1.1 expansion, SHACL core,
+#                 ShExTest validation, differential, hazard-vector and
+#                 fuzz-smoke gates
+# * bench       — release benchmark gate against benchmarks/baseline.json
+#                 (includes wasm size sanity when a bundle is present)
 # * msrv        — cargo test on the declared MSRV (Rust 1.88)
 # * wasm        — wasm32-unknown-unknown check, wasm-pack web bundle and the
 #                 Node smoke test (scripts/wasm-smoke.mjs)
@@ -73,6 +76,21 @@ jobs:
         run: cargo test --locked --test shacl_conformance -- --nocapture
       - name: ShExTest validation suite
         run: cargo test --locked --test shex_conformance -- --nocapture
+      - name: Differential tests (upstream parity)
+        run: cargo test --locked --test differential -- --nocapture
+      - name: Hazard vectors (moxml/conformance#5)
+        run: cargo test --locked --test hazard_vectors -- --nocapture
+      - name: Fuzz smoke (deterministic mutations)
+        run: cargo test --locked --test fuzz_smoke -- --nocapture
+
+  bench:
+    name: Benchmark and wasm-size gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Benchmark gate
+        run: python3 scripts/bench_gate.py
 
   msrv:
     name: MSRV (Rust 1.88)
@@ -102,3 +120,5 @@ jobs:
           node-version: 22
       - name: Node smoke test
         run: node scripts/wasm-smoke.mjs
+      - name: wasm size gate
+        run: python3 scripts/bench_gate.py --skip-bench

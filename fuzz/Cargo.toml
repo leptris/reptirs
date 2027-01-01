@@ -1,0 +1,42 @@
+[package]
+name = "reptirs-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+reptirs = { path = ".." }
+
+[[bin]]
+name = "parse"
+path = "fuzz_targets/parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dataset_ops"
+path = "fuzz_targets/dataset_ops.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "shacl"
+path = "fuzz_targets/shacl.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "shex"
+path = "fuzz_targets/shex.rs"
+test = false
+doc = false
+bench = false

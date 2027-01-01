@@ -19,8 +19,13 @@ a feature branch — the release commit is the only place the version changes
 - [ ] `python3 scripts/check_licenses.py` and
       `python3 scripts/generate_notices.py` produce no diff (includes the
       vendored `rbe` patch under `vendor/rbe`; see `vendor/rbe/PATCHES.md`)
-- [ ] Differential, fuzz-smoke and benchmark gates (PR 3) pass under their
-      documented thresholds; baseline recorded in `benchmarks/baseline.json`
+- [ ] Differential tests pass (`cargo test --test differential`)
+- [ ] Hazard vectors pass (`cargo test --test hazard_vectors`; mapping in
+      `docs/HAZARD_LIMITS.md`)
+- [ ] Fuzz smoke clean (`cargo test --test fuzz_smoke`); optional cargo-fuzz
+      runs in `fuzz/README.md` clean
+- [ ] Benchmark gate passes (`python3 scripts/bench_gate.py`); baseline in
+      `benchmarks/baseline.json`; wasm bundle size below the gate
 - [ ] Capability manifest `data/engine-manifest.json`:
       - `engine_version_min` equals the crate version being released
       - `abi_version` matches `REPTIRS_ABI_VERSION` in `include/reptirs.h`

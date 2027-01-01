@@ -1,0 +1,30 @@
+{
+  "bench": "reptirs",
+  "corpus_version": "0.1.0",
+  "recorded": "2027-01-02",
+  "host": "aarch64-apple-darwin (macOS, loaded shared machine)",
+  "rust": "1.95.0",
+  "units": "ms",
+  "corpus": {
+    "nquads_quads": 20000,
+    "turtle_triples": 10000,
+    "shacl_nodes": 1000,
+    "shex_nodes": 500
+  },
+  "measurements": {
+    "parse_nquads_ms": 33.69,
+    "serialize_nquads_ms": 4.05,
+    "parse_turtle_ms": 345.37,
+    "serialize_turtle_ms": 65.72,
+    "shacl_validate_ms": 133.06,
+    "shex_validate_ms": 272.64
+  },
+  "wasm": {
+    "size_bytes": 11856135,
+    "max_size_bytes": 33554432,
+    "max_size_ratio": 2.0
+  },
+  "gate": {
+    "max_slowdown": 10.0
+  }
+}

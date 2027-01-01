@@ -18,7 +18,7 @@ implementation through three surfaces:
 | [#1](https://github.com/leptris/reptirs/issues/1) | Bootstrap: crate, model, C ABI, wasm, manifest, CI, notices/SBOM | delivered (PR 1) |
 | [#2](https://github.com/leptris/reptirs/issues/2) | Syntaxes: N-Quads, N-Triples, Turtle, TriG, RDF/XML, JSON-LD 1.1 | delivered (PR 1) |
 | [#3](https://github.com/leptris/reptirs/issues/3) | SHACL and ShEx parsing, validation, introspection | delivered (PR 2) |
-| [#4](https://github.com/leptris/reptirs/issues/4) | Conformance, differential, fuzz and benchmark gates | PR 3 |
+| [#4](https://github.com/leptris/reptirs/issues/4) | Conformance, differential, fuzz and benchmark gates | delivered (PR 3) |
 
 ## Formats
 
@@ -332,7 +332,7 @@ engine features (`rdf`, `jsonld`, `streaming`, `spans`, `limits`,
 `reject-doctype`, `reject-external-entities`, `no-network-default`,
 `rdf-12`, `shacl`, `shex`, `introspection`). The `corpus_tag` names the
 pinned conformance corpora
-(`w3c-rdf-tests-d50a268+jsonld-api-fd4f7eb+data-shapes-4a16a16+shexTest-1d01117`,
+(`w3c-rdf-tests-d50a268+jsonld-api-fd4f7eb+data-shapes-4a16a16+shexTest-1d01117+moxml-conformance-0.1.0`,
 see `tests/fixtures/PROVENANCE.md`).
 
 ## Conformance
@@ -351,6 +351,30 @@ Vendored fixtures and pins: [`tests/fixtures/PROVENANCE.md`](tests/fixtures/PROV
   while still carrying a rejecting structured error.
 - Runs the full upstream JSON-LD suite when
   `REPTIRS_JSONLD_W3C_TESTS=/path/to/json-ld-api/tests`.
+- **Differential tests** (`cargo test --test differential`): compares
+  RDFC-1.0 canonical datasets from `reptirs::parse_with` with the upstream
+  `oxttl`/`oxrdfxml`/`oxjsonld` parsers invoked directly on inline samples
+  (RDF 1.2 triple terms, directional language tags, named graphs, JSON-LD
+  `@graph`) and vendored W3C files; compares SHACL results with the direct
+  rudof `ShaclParser` + `GraphValidation` pipeline and ShEx results with the
+  direct `shex_ast` + `shex_validation` pipeline. It also pins the two
+  documented divergences (RDF 1.2 `VERSION` directive handling and malformed
+  input refusal parity).
+- **Hazard vectors** (`cargo test --test hazard_vectors`): consumes the
+  RDF-relevant subset of the moxml/conformance#5 hazard manifest
+  (`tests/fixtures/hazard`, corpus `0.1.0`, commit `68d0f3d`); the
+  canon-limit → reptirs-limit mapping is in `docs/HAZARD_LIMITS.md`.
+- **Fuzz** (`cargo test --test fuzz_smoke`): deterministic mutation smoke
+  over all six syntaxes, dataset operations, JSON-LD expansion, SHACL and
+  ShEx with strict limits — every result is a bounded structured value or
+  error; no panics or hangs. Coverage-guided cargo-fuzz targets and seed corpus
+  live in `fuzz/` (`cargo +nightly fuzz run parse|dataset_ops|shacl|shex`).
+- **Benchmarks** (`cargo bench --bench reptirs_bench` and
+  `python3 scripts/bench_gate.py`): parse/serialize large N-Quads/Turtle and
+  SHACL/ShEx validation; the recorded baseline is
+  `benchmarks/baseline.json` (gate: every measurement within
+  `gate.max_slowdown` of baseline and wasm bundle under 32 MiB / 2x
+  baseline).
 - **W3C SHACL core test suite** (`cargo test --test shacl_conformance`):
   98 / 98 approved `sht:Validate` entries pass (vendored
   `data-shapes-test-suite/tests/core`, commit `4a16a16`).
@@ -410,18 +434,31 @@ Vendored fixtures and pins: [`tests/fixtures/PROVENANCE.md`](tests/fixtures/PROV
 - MSRV: the crate requires Rust 1.88 because the rudof/shacl crate family
   uses edition-2024 let-chains (the Oxigraph RDF 1.2 line and the rest of
   reptirs build on 1.87). `cargo +1.88.0 test --locked` is the MSRV gate.
-- Fuzz, differential and benchmark gates are added in PR 3.
+- RDFC-1.0 poison-graph hazard vectors (moxml/conformance#5) target the
+  canonicalization operation, which reptirs does not expose; syntax /
+  validation hazard vectors are consumed in `tests/hazard_vectors.rs` and
+  mapped in `docs/HAZARD_LIMITS.md`. SHACL introspection internally
+  canonicalizes blank-node labels with RDFC-1.0; it runs under
+  `max_input_bytes`/`max_quads` but does not yet have an RDFC work-budget
+  limit (tracked as a follow-up with moxml/conformance#5).
+- Benchmark numbers are machine-dependent; `benchmarks/baseline.json` holds
+  the recorded baseline and the gate allows `gate.max_slowdown` (10x)
+  headroom for shared CI runners. The cargo-fuzz targets require nightly and
+  are run manually (the deterministic `tests/fuzz_smoke.rs` is the CI gate).
 
 ## Development
 
 ```sh
-cargo test                    # unit, ABI, conformance suites
+cargo test                    # unit, ABI, conformance, differential, hazard, fuzz-smoke suites
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 tests/c/run.sh                # C ABI smoke
 python3 scripts/check_licenses.py
 python3 scripts/generate_notices.py
 python3 scripts/sbom.py --output sbom.cdx.json
+cargo bench --bench reptirs_bench   # release benchmark
+python3 scripts/bench_gate.py       # benchmark + wasm-size gate
+cargo +nightly fuzz run parse       # optional coverage-guided fuzzing (fuzz/README.md)
 ```
 
 MSRV: Rust 1.88 (`rust-version = "1.88"` in `Cargo.toml`, proven by the

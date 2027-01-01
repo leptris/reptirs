@@ -23,7 +23,7 @@ pub const ABI_VERSION: u32 = 1;
 pub const ENGINE_NAME: &str = "reptirs";
 /// The conformance corpus pin the manifest declares.
 pub const CORPUS_TAG: &str =
-    "w3c-rdf-tests-d50a268+jsonld-api-fd4f7eb+data-shapes-4a16a16+shexTest-1d01117";
+    "w3c-rdf-tests-d50a268+jsonld-api-fd4f7eb+data-shapes-4a16a16+shexTest-1d01117+moxml-conformance-0.1.0";
 
 /// The embedded manifest JSON.
 pub const MANIFEST_JSON: &str = include_str!("../data/engine-manifest.json");

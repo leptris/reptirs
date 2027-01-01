@@ -74,6 +74,26 @@ archives and canonicalization-only directories omitted).
   no-network defaults), shape-map-file actions and non-IRI shape labels.
 - `REPTIRS_SHEX_TEST_DIR=/path/to/shexTest` runs the full upstream suite.
 
+## `tests/fixtures/hazard` — moxml/conformance hazard vectors
+
+- Upstream: <https://github.com/moxml/conformance> (`manifests/hazard.json`
+  and `vectors/hazard/`)
+- Commit pinned: `68d0f3d11bd80bd5bd244aa8ce1a019b7ef5cbb8` (2027-01-02),
+  corpus version `0.1.0`
+- Corpus pin tag (manifest `corpus_tag`): `moxml-conformance-0.1.0`
+- License: BSD-3-Clause tooling/schemas/vectors; see
+  `tests/fixtures/hazard/LICENSE.md` (copied from upstream).
+- Subset: the RDF-relevant vectors of the shared hazard manifest — the
+  full case entries and inputs for `jsonld-depth-bomb`,
+  `rdfc-deep-blank-node-chain`, `xml-billion-laughs`, `xml-depth-bomb`,
+  `xml-external-dtd`, `xml-external-entity` and `xml-invalid-utf8`. The
+  5 MiB `xml-size-limit` input is omitted to keep the repository small; the
+  test generates an equivalent 5,242,888-byte payload and cites the vector.
+  Copies are byte-identical to upstream; the subset manifest keeps the
+  upstream manifest metadata and those seven cases.
+- Runner: `tests/hazard_vectors.rs`. Limit-name mapping (canon codes →
+  reptirs limits) is documented in `docs/HAZARD_LIMITS.md`.
+
 ## Other fixtures
 
 - `tests/fixtures/limits/nquads_huge.nq` — generated 100-quad N-Quads

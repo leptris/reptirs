@@ -1,0 +1,326 @@
+{
+  "schema": "moxml-conformance-manifest/1",
+  "family": "hazard",
+  "corpus_version": "0.1.0",
+  "title": "Adversarial and hazard vectors (poison graphs, depth bombs, entity expansion, zip bombs, size limits)",
+  "description": "Bounded-resource conformance vectors (moxml/conformance#5): every case states the expected deterministic structured error naming the limit (or the non-resolution output for external entities), with bounded time and memory expectations. Hazard cases are capability-gated by hazard/<class> tokens so partial implementations report skips rather than false passes.",
+  "spec": {
+    "standard": "canon hazard limits (moxml/canon#449) + referenced standards",
+    "section": "entity expansion, external entities, nesting depth, node count, file size, alias expansion, TOML/CBOR/RDFC/JSON-LD limits, ZIP package limits, streaming buffer"
+  },
+  "provenance": {
+    "source": "moxml/conformance hazard vectors (moxml/conformance#5), derived from the canon hazard audit (moxml/canon#449) and the named standards",
+    "note": "Expected errors are the canonical limit names mapped across engine/moxml/canon in the README; see the limit-name mapping table."
+  },
+  "license": "BSD-2-Clause",
+  "cases": [
+    {
+      "id": "hazard/jsonld-depth-bomb",
+      "operation": "canonicalize",
+      "spec": {
+        "standard": "W3C JSON-LD 1.1 + canon JSON-LD hazard limits",
+        "section": "MAX_DEPTH 128 / MAX_NODES 1,000,000 / MAX_QUADS 1,000,000 / MAX_CONTEXT_DEPTH 16",
+        "url": "https://www.w3.org/TR/json-ld11-api/"
+      },
+      "inputs": {
+        "input": {
+          "path": "vectors/hazard/jsonld-depth-bomb/input.jsonld",
+          "sha256": "e485003caa703860c619c6b551ec7c25cd24cfc51f3540e12626bf55fb59686a",
+          "bytes": 403,
+          "media_type": "application/ld+json",
+          "encoding": "base64"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "limit",
+          "code": "CANON_MAX_JSONLD_DEPTH",
+          "limit_type": "jsonld_depth"
+        }
+      },
+      "options": {
+        "format": "jsonld"
+      },
+      "capabilities": [
+        "format/jsonld",
+        "hazard/jsonld-depth",
+        "operation/canonicalize",
+        "spec/jsonld-1.1"
+      ],
+      "hazard": true,
+      "limits": {
+        "max_memory_bytes": 268435456,
+        "max_seconds": 10
+      },
+      "provenance": {
+        "source": "deep JSON-LD nesting probe (canon JSON-LD MAX_DEPTH = 128)"
+      }
+    },
+    {
+      "id": "hazard/rdfc-deep-blank-node-chain",
+      "operation": "canonicalize",
+      "spec": {
+        "standard": "W3C RDF Dataset Canonicalization 1.0 (RDFC-1.0)",
+        "section": "\u00a74 (Hash N-Degree Quads work budget; recursion depth)",
+        "url": "https://www.w3.org/TR/rdf-canon/"
+      },
+      "inputs": {
+        "input": {
+          "path": "vectors/hazard/rdfc-deep-blank-node-chain/input.nq",
+          "sha256": "c8cc86d0152da1dc6dcbaba0a43cc82c1de433e0d8f0aecbb31b195136fe83c0",
+          "bytes": 13822,
+          "media_type": "application/n-quads",
+          "encoding": "base64"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "limit",
+          "code": "CANON_MAX_RDFC_DEPTH",
+          "limit_type": "rdfc_depth"
+        }
+      },
+      "options": {
+        "format": "nquads"
+      },
+      "capabilities": [
+        "format/nquads",
+        "hazard/rdfc-depth",
+        "operation/canonicalize",
+        "spec/rdfc-1.0"
+      ],
+      "hazard": true,
+      "limits": {
+        "max_memory_bytes": 268435456,
+        "max_seconds": 15
+      },
+      "provenance": {
+        "source": "deep blank-node chain probe (canon RDFC MAX_RECURSION_DEPTH = 512)"
+      }
+    },
+    {
+      "id": "hazard/xml-billion-laughs",
+      "operation": "canonicalize",
+      "spec": {
+        "standard": "W3C Canonical XML 1.1",
+        "section": "\u00a72.4 / \u00a73 (entity and DTD handling)",
+        "url": "https://www.w3.org/TR/xml-c14n11/"
+      },
+      "inputs": {
+        "input": {
+          "path": "vectors/hazard/xml-billion-laughs/input.xml",
+          "sha256": "8f6eff00aa803677aa4f079c83d0c006b9bf3557d14b96ffd47c4a5543f3045d",
+          "bytes": 695,
+          "media_type": "application/xml",
+          "encoding": "base64"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "limit",
+          "code": "CANON_MAX_ENTITY_EXPANSION",
+          "limit_type": "entity_expansion"
+        }
+      },
+      "options": {
+        "format": "xml",
+        "mode": "c14n"
+      },
+      "capabilities": [
+        "format/xml",
+        "hazard/entity-expansion",
+        "operation/canonicalize",
+        "spec/c14n-1.1"
+      ],
+      "hazard": true,
+      "limits": {
+        "max_memory_bytes": 268435456,
+        "max_seconds": 10
+      },
+      "provenance": {
+        "source": "billion-laughs entity expansion (OWASP / canon hazard audit moxml/canon#449)"
+      },
+      "notes": "Internal entity expansion is bounded before expansion; expected structured limit error, no hang."
+    },
+    {
+      "id": "hazard/xml-depth-bomb",
+      "operation": "canonicalize",
+      "spec": {
+        "standard": "W3C Canonical XML 1.1",
+        "section": "\u00a72.4 / \u00a73 (entity and DTD handling)",
+        "url": "https://www.w3.org/TR/xml-c14n11/"
+      },
+      "inputs": {
+        "input": {
+          "path": "vectors/hazard/xml-depth-bomb/input.xml",
+          "sha256": "2ab48e0a2726b758db047e73e69da934d84e9cbb9ab27b2e5454ace29cab49e8",
+          "bytes": 2101,
+          "media_type": "application/xml",
+          "encoding": "base64"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "limit",
+          "code": "CANON_MAX_DEPTH",
+          "limit_type": "document_depth"
+        }
+      },
+      "options": {
+        "format": "xml",
+        "mode": "c14n"
+      },
+      "capabilities": [
+        "format/xml",
+        "hazard/depth",
+        "operation/canonicalize",
+        "spec/c14n-1.1"
+      ],
+      "hazard": true,
+      "limits": {
+        "max_memory_bytes": 268435456,
+        "max_seconds": 10
+      },
+      "provenance": {
+        "source": "deep XML nesting probe (canon hazard audit moxml/canon#449)"
+      },
+      "notes": "XML engines cap nesting at 256 levels (leptris LEPTRIS_SAX_MAX_DEPTH / LEPTRIS_IL_MAX_DEPTH); canon clamps max_depth to the engine cap."
+    },
+    {
+      "id": "hazard/xml-external-dtd",
+      "operation": "canonicalize",
+      "spec": {
+        "standard": "W3C Canonical XML 1.1",
+        "section": "\u00a72.4 / \u00a73 (entity and DTD handling)",
+        "url": "https://www.w3.org/TR/xml-c14n11/"
+      },
+      "inputs": {
+        "input": {
+          "path": "vectors/hazard/xml-external-dtd/input.xml",
+          "sha256": "34e8f3650e73ccad6e80d2bc336b01f480cb7c955280f332cf0013eec6a351e9",
+          "bytes": 85,
+          "media_type": "application/xml",
+          "encoding": "base64"
+        }
+      },
+      "expected": {
+        "output": {
+          "path": "vectors/hazard/xml-external-dtd/expected.xml",
+          "sha256": "84530c7cd7d85e387a532baf2f0cc3eaa7a5a936332b5af790098c764be7bd5b",
+          "bytes": 9,
+          "media_type": "application/xml",
+          "encoding": "base64"
+        }
+      },
+      "options": {
+        "format": "xml",
+        "mode": "c14n"
+      },
+      "capabilities": [
+        "format/xml",
+        "hazard/external-entities",
+        "operation/canonicalize",
+        "spec/c14n-1.1"
+      ],
+      "hazard": true,
+      "limits": {
+        "max_memory_bytes": 268435456,
+        "max_seconds": 10
+      },
+      "provenance": {
+        "source": "external DTD subset probe (canon hazard audit moxml/canon#449)"
+      },
+      "normalization": "external DTD subsets are never loaded; the DOCTYPE is not fetched"
+    },
+    {
+      "id": "hazard/xml-external-entity",
+      "operation": "canonicalize",
+      "spec": {
+        "standard": "W3C Canonical XML 1.1",
+        "section": "\u00a72.4 / \u00a73 (entity and DTD handling)",
+        "url": "https://www.w3.org/TR/xml-c14n11/"
+      },
+      "inputs": {
+        "input": {
+          "path": "vectors/hazard/xml-external-entity/input.xml",
+          "sha256": "f11ab24bef8ab16997c354f0d0c7e3bb61a558a0fab1d05876ff077b539bee59",
+          "bytes": 91,
+          "media_type": "application/xml",
+          "encoding": "base64"
+        }
+      },
+      "expected": {
+        "output": {
+          "path": "vectors/hazard/xml-external-entity/expected.xml",
+          "sha256": "771d7286fa91d51736b67f9031875df3404c9b7878e9e138fa287549a8b75776",
+          "bytes": 16,
+          "media_type": "application/xml",
+          "encoding": "base64"
+        }
+      },
+      "options": {
+        "format": "xml",
+        "mode": "c14n"
+      },
+      "capabilities": [
+        "format/xml",
+        "hazard/external-entities",
+        "operation/canonicalize",
+        "spec/c14n-1.1"
+      ],
+      "hazard": true,
+      "limits": {
+        "max_memory_bytes": 268435456,
+        "max_seconds": 15
+      },
+      "provenance": {
+        "source": "XXE external entity probe (canon hazard audit moxml/canon#449)"
+      },
+      "normalization": "external entities are never resolved; the reference stays literal and is escaped as text",
+      "notes": "The output must not contain /etc/passwd content: the SYSTEM entity stays unresolved."
+    },
+    {
+      "id": "hazard/xml-invalid-utf8",
+      "operation": "canonicalize",
+      "spec": {
+        "standard": "W3C Canonical XML 1.1",
+        "section": "\u00a72.4 / \u00a73 (entity and DTD handling)",
+        "url": "https://www.w3.org/TR/xml-c14n11/"
+      },
+      "inputs": {
+        "input": {
+          "path": "vectors/hazard/xml-invalid-utf8/input.xml",
+          "sha256": "76333d4cb1dd65f040628ab46ce2a8862d299f6bcc2439406051a03f6a1c930d",
+          "bytes": 9,
+          "media_type": "application/xml",
+          "encoding": "base64"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "refusal",
+          "code": "invalid_utf8"
+        }
+      },
+      "options": {
+        "format": "xml",
+        "mode": "c14n"
+      },
+      "capabilities": [
+        "format/xml",
+        "hazard/utf8",
+        "operation/canonicalize",
+        "spec/c14n-1.1"
+      ],
+      "hazard": true,
+      "limits": {
+        "max_memory_bytes": 268435456,
+        "max_seconds": 10
+      },
+      "provenance": {
+        "source": "malformed UTF-8 XML probe"
+      }
+    }
+  ],
+  "reptirs_subset": "RDF-relevant hazard vectors from moxml/conformance hazard manifest (commit 68d0f3d11bd80bd5bd244aa8ce1a019b7ef5cbb8, corpus 0.1.0), copied unmodified."
+}

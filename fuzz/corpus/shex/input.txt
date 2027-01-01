@@ -1,0 +1,5 @@
+prefix : <http://example.org/>
+:Person { :name . }
+@prefix : <http://example.org/> .
+:alice :name "A" .
+:alice@:Person

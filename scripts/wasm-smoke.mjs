@@ -6,11 +6,18 @@
 //   node scripts/wasm-smoke.mjs
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 
 import init, * as reptirs from "../pkg/reptirs.js";
 
-const wasmBytes = await readFile(new URL("../pkg/reptirs_bg.wasm", import.meta.url));
+const wasmUrl = new URL("../pkg/reptirs_bg.wasm", import.meta.url);
+const wasmBytes = await readFile(wasmUrl);
+// wasm size sanity: the SHACL/ShEx engine graph is large; the gate pins the
+// bundle below 32 MiB (baseline in benchmarks/baseline.json).
+const wasmStat = await stat(wasmUrl);
+assert.ok(wasmStat.size < 32 * 1024 * 1024, `wasm bundle too large: ${wasmStat.size} bytes`);
+console.log(`reptirs wasm size: ${wasmStat.size} bytes`);
+const startedAt = Date.now();
 await init({ module_or_path: wasmBytes });
 
 // Version, ABI, manifest and limits.
@@ -190,4 +197,8 @@ assert.throws(
   (error) => JSON.parse(error.message).code === "unsupported"
 );
 
-console.log("reptirs wasm smoke: all checks passed");
+// Runtime sanity: the smoke (init + parse/serialize + SHACL/ShEx) must stay
+// well under the wasm runtime gate.
+const elapsed = Date.now() - startedAt;
+assert.ok(elapsed < 30_000, `wasm smoke runtime ${elapsed} ms exceeds gate`);
+console.log(`reptirs wasm smoke: all checks passed (${elapsed} ms)`);
