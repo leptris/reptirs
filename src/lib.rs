@@ -48,6 +48,8 @@ pub mod manifest;
 pub mod model;
 pub mod parse;
 pub mod serialize;
+pub mod shacl;
+pub mod shex;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod c_abi;

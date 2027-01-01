@@ -1,6 +1,6 @@
 # Test corpus provenance
 
-reptirs vendors two public W3C test-suite subsets under `tests/fixtures`.
+reptirs vendors public W3C / community test-suite subsets under `tests/fixtures`.
 Both are unmodified copies of the referenced upstream files (reports,
 archives and canonicalization-only directories omitted).
 
@@ -36,9 +36,45 @@ archives and canonicalization-only directories omitted).
 - `REPTIRS_JSONLD_W3C_TESTS=/path/to/json-ld-api/tests` runs the full
   upstream suite instead of the vendored subset.
 
+## `tests/fixtures/shacl` — W3C SHACL core test suite
+
+- Upstream: <https://github.com/w3c/data-shapes>
+  (`data-shapes-test-suite/tests/core`)
+- Commit pinned: `4a16a16a2844c7e743efb2830d9a94c3f92900c4`
+- Corpus pin tag (manifest `corpus_tag`): `data-shapes-4a16a16`
+- License: W3C Software and Document License; see
+  `tests/fixtures/shacl/LICENSE.md` (copied from the upstream repository).
+- Subset: the `data-shapes-test-suite/tests/core/` tree unmodified
+  (`manifests`, `complex`, `misc`, `node`, `path`, `property`, `targets`,
+  `validation-reports`), 121 files. The SHACL-SPARQL and SHACL-AF suites
+  are not vendored: the SHACL engine runs the core language plus in-memory
+  SHACL-SPARQL constraints, and refuses `sh:import` and `SERVICE`.
+- Runner: `tests/shacl_conformance.rs`. Each approved `sht:Validate` entry
+  is parsed from its Turtle test case; the data graph is validated and the
+  structured report compared against the expected report (`conforms`,
+  result count, focus node, value, path, source shape, source constraint
+  component, severity).
+
+## `tests/fixtures/shex` — ShExTest validation suite
+
+- Upstream: <https://github.com/shexSpec/shexTest>
+- Commit pinned: `1d01117871400459f1115fadf053145f6759020b`
+- Corpus pin tag (manifest `corpus_tag`): `shexTest-1d01117`
+- License: W3C Software and Document License; see
+  `tests/fixtures/shex/LICENSE` (copied from upstream).
+- Subset: `validation/manifest.jsonld` (all 1309 entries) plus every
+  schema and data file referenced by its actions under `schemas/` and
+  `validation/` (695 files); syntax, negative-syntax, structure, AST and
+  contrib suites and `context.jsonld` are not vendored.
+- Runner: `tests/shex_conformance.rs`. Runs `sht:ValidationTest` /
+  `sht:ValidationFailure` entries at the entry's focus node and shape,
+  comparing conformance. Documented skips: non-approved (`mf:proposed`)
+  entries, semantic-action entries (parsed but not executed), `Import` /
+  `ExternalShape` / `ShapeMap` entries (refused loudly by the safe
+  no-network defaults), shape-map-file actions and non-IRI shape labels.
+- `REPTIRS_SHEX_TEST_DIR=/path/to/shexTest` runs the full upstream suite.
+
 ## Other fixtures
 
 - `tests/fixtures/limits/nquads_huge.nq` — generated 100-quad N-Quads
   document used by the hazard-limit tests (no third-party provenance).
-- `tests/fixtures/shacl` and `tests/fixtures/shex` — documented in PR 2
-  (SHACL/ShEx) with their own upstream commits and licenses.

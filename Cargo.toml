@@ -2,7 +2,7 @@
 name = "reptirs"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.87"
+rust-version = "1.88"
 description = "Rust-native RDF 1.2 engine for the leptris family — RDF dataset model, N-Quads/N-Triples/Turtle/TriG/RDF-XML/JSON-LD parsers and serializers, C ABI and wasm exports"
 license = "MIT"
 repository = "https://github.com/leptris/reptirs"
@@ -18,7 +18,7 @@ path = "src/lib.rs"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-oxrdf = { version = "0.3.6", features = ["rdf-12"] }
+oxrdf = { version = "0.3.6", features = ["rdf-12", "rdfc-10"] }
 oxrdfxml = { version = "0.2.6", features = ["rdf-12"] }
 oxjsonld = { version = "0.2.8", features = ["rdf-12"] }
 oxrdfio = { version = "0.2.8", features = ["rdf-12"] }
@@ -26,16 +26,36 @@ oxsdatatypes = "0.2.5"
 oxttl = { version = "0.2.6", features = ["rdf-12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+shacl = "0.3.59"
+shex_ast = "0.3.59"
+shex_validation = "0.3.59"
+rudof_rdf = "0.3.59"
+rudof_iri = "0.3.59"
+prefixmap = "0.3.59"
+
+# rbe 0.3.59 recursed once per cardinality-rejected candidate in
+# `IterCartesianProduct::next`, overflowing the stack on shapes with repeated
+# predicates. See vendor/rbe/PATCHES.md for the one-change patch.
+[patch.crates-io]
+rbe = { path = "vendor/rbe" }
+# rudof_viz 0.3.59 uses let-chains in two backends; the vendored rewrite
+# (vendor/rudof_viz/PATCHES.md) keeps it buildable on Rust 1.87+. The crate
+# MSRV is 1.88 because the other rudof/shacl crates also use let-chains.
+rudof_viz = { path = "vendor/rudof_viz" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = { version = "0.2", optional = true }
 getrandom = { version = "0.3", features = ["wasm_js"] }
 getrandom-04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+# Transitive rudof/shacl crates use getrandom 0.2 on wasm; enable its `js`
+# feature from the root so the wasm32-unknown-unknown target compiles.
+getrandom-02 = { package = "getrandom", version = "0.2", features = ["js"] }
 
 [dev-dependencies]
 # rdfc-10 enables RDFC-1.0 canonicalization for dataset-isomorphism checks in
-# the conformance tests. Its sha2 dependency is pinned to 0.11.0 in Cargo.lock
-# (sha2 0.11.1+ requires Rust 1.88; this crate's MSRV is 1.87).
+# the conformance tests and for deterministic SHACL introspection. Its sha2
+# dependency is pinned to 0.11.0 in Cargo.lock (sha2 0.11.1+ requires Rust
+# 1.88, newer than the advertised floor of the rest of the graph).
 oxrdf = { version = "0.3.6", features = ["rdf-12", "rdfc-10"] }
 
 [features]

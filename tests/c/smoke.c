@@ -247,6 +247,115 @@ int main(void) {
     }
   }
 
+  /* SHACL validation and introspection through the C ABI. */
+  {
+    const char *shapes =
+        "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
+        "@prefix ex: <http://example.org/> .\n"
+        "ex:PersonShape a sh:NodeShape ; sh:targetClass ex:Person ;\n"
+        "  sh:property [ sh:path ex:name ; sh:minCount 1 ; sh:datatype <http://www.w3.org/2001/XMLSchema#string> ] .\n";
+    const char *good =
+        "@prefix ex: <http://example.org/> .\n"
+        "ex:alice a ex:Person ; ex:name \"Alice\" .\n";
+    const char *bad =
+        "@prefix ex: <http://example.org/> .\n"
+        "ex:bob a ex:Person .\n";
+    reptirs_result *report = reptirs_shacl_validate(
+        "turtle", (const uint8_t *)shapes, strlen(shapes),
+        "turtle", (const uint8_t *)good, strlen(good), NULL);
+    expect_ok_text(report, "shacl validate conforming", &data, &len);
+    if (data != NULL) {
+      CHECK(contains(data, len, "\"format\":\"shacl\""));
+      CHECK(contains(data, len, "\"conforms\":true"));
+    }
+    reptirs_result_free(report);
+
+    report = reptirs_shacl_validate(
+        "turtle", (const uint8_t *)shapes, strlen(shapes),
+        "turtle", (const uint8_t *)bad, strlen(bad), NULL);
+    expect_ok_text(report, "shacl validate violation", &data, &len);
+    if (data != NULL) {
+      CHECK(contains(data, len, "\"conforms\":false"));
+      CHECK(contains(data, len, "\"focus_node\""));
+      CHECK(contains(data, len, "\"source_constraint_component\""));
+      CHECK(contains(data, len, "\"source_span\":null"));
+    }
+    reptirs_result_free(report);
+
+    report = reptirs_shacl_introspect("turtle", (const uint8_t *)shapes,
+                                      strlen(shapes), NULL);
+    expect_ok_text(report, "shacl introspect", &data, &len);
+    if (data != NULL) {
+      CHECK(contains(data, len, "\"shape_count\":2"));
+      CHECK(contains(data, len, "\"target_class\""));
+      CHECK(contains(data, len, "\"min_count\":1"));
+    }
+    reptirs_result_free(report);
+
+    {
+      const char *import =
+          "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
+          "<http://example.org/S> a sh:NodeShape ; sh:import <http://example.org/x.ttl> .\n";
+      report = reptirs_shacl_validate(
+          "turtle", (const uint8_t *)import, strlen(import),
+          "turtle", (const uint8_t *)good, strlen(good), NULL);
+      CHECK(report != NULL);
+      CHECK(reptirs_result_status(report) == REPTIRS_ERROR_UNSUPPORTED);
+      reptirs_result_free(report);
+    }
+  }
+
+  /* ShEx validation and introspection through the C ABI. */
+  {
+    const char *schema =
+        "prefix : <http://example.org/>\n"
+        "prefix xsd: <http://www.w3.org/2001/XMLSchema#>\n"
+        ":Person { :name xsd:string }\n";
+    const char *data_graph =
+        "@prefix : <http://example.org/> .\n:alice :name \"Alice\" .\n";
+    const char *bad_graph =
+        "@prefix : <http://example.org/> .\n:bob :name 42 .\n";
+    reptirs_result *report = reptirs_shex_validate(
+        (const uint8_t *)schema, strlen(schema),
+        "turtle", (const uint8_t *)data_graph, strlen(data_graph),
+        (const uint8_t *)":alice@:Person", strlen(":alice@:Person"), NULL);
+    expect_ok_text(report, "shex validate conforming", &data, &len);
+    if (data != NULL) {
+      CHECK(contains(data, len, "\"format\":\"shex\""));
+      CHECK(contains(data, len, "\"conforms\":true"));
+    }
+    reptirs_result_free(report);
+
+    report = reptirs_shex_validate(
+        (const uint8_t *)schema, strlen(schema),
+        "turtle", (const uint8_t *)bad_graph, strlen(bad_graph),
+        (const uint8_t *)":bob@:Person", strlen(":bob@:Person"), NULL);
+    expect_ok_text(report, "shex validate nonconforming", &data, &len);
+    if (data != NULL) {
+      CHECK(contains(data, len, "\"conforms\":false"));
+      CHECK(contains(data, len, "\"status\":\"nonconformant\""));
+    }
+    reptirs_result_free(report);
+
+    report = reptirs_shex_introspect((const uint8_t *)schema, strlen(schema),
+                                     NULL);
+    expect_ok_text(report, "shex introspect", &data, &len);
+    if (data != NULL) {
+      CHECK(contains(data, len, "\"shape_count\":1"));
+      CHECK(contains(data, len, "\"predicate\":\"http://example.org/name\""));
+    }
+    reptirs_result_free(report);
+
+    {
+      const char *import = "IMPORT <http://example.org/other>\n:S { :p . }\n";
+      report = reptirs_shex_introspect((const uint8_t *)import, strlen(import),
+                                       NULL);
+      CHECK(report != NULL);
+      CHECK(reptirs_result_status(report) == REPTIRS_ERROR_UNSUPPORTED);
+      reptirs_result_free(report);
+    }
+  }
+
   /* Invalid arguments and NULL tolerance. */
   {
     reptirs_dataset *dataset = NULL;

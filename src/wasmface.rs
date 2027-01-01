@@ -250,3 +250,94 @@ pub fn jsonld_to_nquads(input: &str, options_json: Option<String>) -> Result<Str
     serialize::serialize_str(&dataset.inner, Format::NQuads, &SerializeOptions::default())
         .map_err(js_err)
 }
+
+fn shacl_options(options_json: Option<&str>) -> Result<crate::shacl::ShaclOptions, JsError> {
+    match options_json {
+        None | Some("") => Ok(crate::shacl::ShaclOptions::default()),
+        Some(text) => serde_json::from_str(text).map_err(|error| {
+            js_err(Error::invalid_argument(format!(
+                "invalid SHACL options JSON: {error}"
+            )))
+        }),
+    }
+}
+
+fn shex_options(options_json: Option<&str>) -> Result<crate::shex::ShexOptions, JsError> {
+    match options_json {
+        None | Some("") => Ok(crate::shex::ShexOptions::default()),
+        Some(text) => serde_json::from_str(text).map_err(|error| {
+            js_err(Error::invalid_argument(format!(
+                "invalid ShEx options JSON: {error}"
+            )))
+        }),
+    }
+}
+
+/// Validates a data graph against a SHACL shapes graph and returns the
+/// structured report JSON.
+#[wasm_bindgen(js_name = shaclValidate)]
+pub fn shacl_validate(
+    shapes: &str,
+    shapes_format: &str,
+    data: &str,
+    data_format: &str,
+    options_json: Option<String>,
+) -> Result<String, JsError> {
+    let shapes_format = format_from(shapes_format)?;
+    let data_format = format_from(data_format)?;
+    let options = shacl_options(options_json.as_deref())?;
+    let report = crate::shacl::shacl_validate(
+        shapes.as_bytes(),
+        shapes_format,
+        data.as_bytes(),
+        data_format,
+        &options,
+    )
+    .map_err(js_err)?;
+    Ok(report.to_string())
+}
+
+/// Introspects a SHACL shapes graph and returns the structured shape JSON.
+#[wasm_bindgen(js_name = shaclIntrospect)]
+pub fn shacl_introspect(
+    shapes: &str,
+    shapes_format: &str,
+    options_json: Option<String>,
+) -> Result<String, JsError> {
+    let shapes_format = format_from(shapes_format)?;
+    let options = shacl_options(options_json.as_deref())?;
+    let value = crate::shacl::shacl_introspect(shapes.as_bytes(), shapes_format, &options)
+        .map_err(js_err)?;
+    Ok(value.to_string())
+}
+
+/// Validates a data graph against a ShEx schema and shape map and returns
+/// the structured report JSON.
+#[wasm_bindgen(js_name = shexValidate)]
+pub fn shex_validate(
+    schema: &str,
+    data: &str,
+    data_format: &str,
+    shapemap: &str,
+    options_json: Option<String>,
+) -> Result<String, JsError> {
+    let data_format = format_from(data_format)?;
+    let options = shex_options(options_json.as_deref())?;
+    let value = crate::shex::shex_validate(
+        schema.as_bytes(),
+        data.as_bytes(),
+        data_format,
+        shapemap,
+        &options,
+    )
+    .map_err(js_err)?;
+    Ok(value.to_string())
+}
+
+/// Introspects a ShEx schema and returns the structured shape JSON.
+#[wasm_bindgen(js_name = shexIntrospect)]
+pub fn shex_introspect(schema: &str, options_json: Option<String>) -> Result<String, JsError> {
+    let options = shex_options(options_json.as_deref())?;
+    let value = crate::shex::shex_introspect(schema.as_bytes(), &options).map_err(js_err)?;
+    Ok(value.to_string())
+}

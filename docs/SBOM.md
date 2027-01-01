@@ -15,17 +15,63 @@ leptris/reptirs#1).
 - **Owner-approved engines.** RDF 1.2 parsing/model: Oxigraph crates
   `oxrdf`, `oxttl`, `oxrdfxml`, `oxjsonld`, `oxrdfio` (0.3.x line, MIT OR
   Apache-2.0), `oxsdatatypes`; SHACL/ShEx: rudof-family `shacl`,
-  `shex_ast`, `shex_validation` (MIT OR Apache-2.0) — added in PR 2.
+  `shex_ast`, `shex_validation`, `rudof_rdf`, `rudof_iri`, `prefixmap`
+  (MIT OR Apache-2.0), plus the vendored `rbe` patch below.
 - **No network at runtime by default.** JSON-LD remote contexts are
   resolved only through a static offline context map or a caller-supplied
   loader hook; the engine never opens a socket on its own.
 - **Weak-copyleft transitive crates (disclosed).** The rudof/shacl crate
-  family (PR 2) transitively depends on `colored` (MPL-2.0) and
-  `option-ext` (MPL-2.0), and `rudof_iri` carries a `reqwest` dependency in
-  its build graph (never invoked by reptirs; SHACL validation runs in
-  memory with the SPARQL/HTTP features disabled). MPL-2.0 is file-level
-  copyleft: the crates are used unmodified as separately compiled
-  dependencies. They are listed in `THIRD_PARTY_LICENSES.md`.
+  family transitively depends on `colored` (MPL-2.0) and
+  `option-ext` (MPL-2.0), and `rudof_iri` pulls `reqwest` into the build
+  graph. MPL-2.0 is file-level copyleft: the crates are used unmodified as
+  separately compiled dependencies; the `reqwest` dependency is compiled
+  but no reptirs code path dereferences a URL (JSON-LD remote contexts
+  use the explicit loader policy, SHACL runs in memory with
+  `allow_service: false` and `sh:import` refused, and ShEx refuses
+  `IMPORT`/`EXTERNAL`). They are listed in `THIRD_PARTY_LICENSES.md`.
+- **Vendored `rudof_viz` patch.** `rudof_viz` 0.3.59 (MIT OR Apache-2.0) is
+  vendored under `vendor/rudof_viz` with two let-chain rewrites to nested
+  `if let` (semantics unchanged); see `vendor/rudof_viz/PATCHES.md`. The
+  sibling rudof crates still require Rust 1.88, so the crate MSRV is 1.88.
+- **Vendored `rbe` patch.** `rbe` 0.3.59 (MIT OR Apache-2.0, the matching
+  engine used by `shex_validation`) is vendored under `vendor/rbe` with one
+  change — `IterCartesianProduct::next` iterates instead of recursing on
+  cardinality-rejected candidates, preventing a stack overflow on shapes
+  with repeated predicates. See `vendor/rbe/PATCHES.md`; it is wired via
+  `[patch.crates-io]` and covered by the same license gate.
+- **Engine substitutions (documented).** The SHACL/ShEx surface originally
+  evaluated `shacl_validation 0.2.12`, which depends on the older
+  `oxrdf`/`rudof` 0.2 line that conflicts with the RDF 1.2 `oxrdf 0.3`
+  model; reptirs uses the `rudof` 0.3.59 family instead: `shacl 0.3.59`,
+  `shex_ast 0.3.59`, `shex_validation 0.3.59`, `rudof_rdf 0.3.59`,
+  `rudof_iri 0.3.59`, `prefixmap 0.3.59`.
+
+## MSRV (Rust 1.88) and lockfile pins
+
+The crate declares `rust-version = "1.88"`. The core RDF/JSON-LD engine builds
+on Rust 1.87, but the approved SHACL/ShEx crate family (`shacl`,
+`shex_ast`, `shex_validation`, `rudof_rdf`, `rudof_iri`, `shape_path`,
+`sparql_service`, `rbe` 0.3.59) uses edition-2024 let-chain syntax
+(`if let ... && let ...`), which requires Rust 1.88; the crates do not
+declare a `rust-version`. `cargo +1.87.0` fails inside those upstream crates
+(`rudof_viz`, `rbe`, `shape_path`, `shacl`, `shex_ast`, `shex_validation`,
+`rudof_rdf`, `sparql_service`); `cargo +1.88.0 test --locked` is the MSRV
+gate.
+
+`Cargo.lock` also carries a few lockfile-only pins (requirement ranges in
+`Cargo.toml` are unchanged) from keeping the graph as small and low-MSRV as
+possible; they trim build-only dependencies and stay within Rust 1.88:
+
+- `sha2 0.11.0` (dev-dependency `oxrdf/rdfc-10`)
+- `psm 0.1.27` (`stacker` build dependency of `shacl` / `shex_validation`;
+  psm 0.1.29+ pulls `ar_archive_writer`, psm 0.1.32 declares Rust 1.88)
+- `encoding_rs 0.8.35` (`sparql_service` → `mie` → `yaml-rust2`)
+- `icu_locale_core` / `icu_collections` / `icu_normalizer` /
+  `icu_normalizer_data` / `icu_properties` / `icu_properties_data` /
+  `icu_provider` `2.2.0` (`reqwest` → `url` → `idna` → `icu`)
+- `postcard 1.1.3` (`shex_ast`)
+- `proptest 1.11.0` (`prefixmap` declares proptest as a normal non-wasm
+  dependency upstream, so it is in the runtime graph)
 
 ## Notices and SBOM
 
@@ -48,4 +94,5 @@ leptris/reptirs#1).
 ## License of this repository
 
 reptirs is MIT-licensed (`LICENSE`). The vendored W3C test-suite subsets
-retain their upstream licenses (`tests/fixtures/*/LICENSE.md`).
+retain their upstream licenses (`tests/fixtures/*/LICENSE.md` and
+`tests/fixtures/shex/LICENSE`).

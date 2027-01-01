@@ -216,6 +216,76 @@ reptirs_result *reptirs_dataset_to_json(const reptirs_dataset *dataset);
 reptirs_result *reptirs_jsonld_expand(const uint8_t *data, size_t len,
                                       const char *options_json);
 
+/* --- SHACL and ShEx validation and introspection ----------------------- */
+
+/*
+ * Validates a data graph against a SHACL shapes graph. Both graphs are
+ * (pointer, length, format name) byte pairs. `options_json` (nullable) is a
+ * JSON object with the ShaclOptions fields: base_iri, data_base_iri,
+ * limits, allow_sparql (default true), include_details (default true) and
+ * recursion ("none" | "lfp" | "gfp", default "none"). The payload is the
+ * structured report JSON:
+ * {"format":"shacl","version":"1.2","conforms":bool,
+ *  "counts":{"violations":N,"warnings":N,"infos":N,"total":N},
+ *  "results":[{"focus_node":...,"path":...,"value":...,"severity":...,
+ *  "source_shape":...,"source_constraint_component":...,
+ *  "source_constraint":...,"message":...,"source_span":...,
+ *  "details":...}]}
+ * Failures (invalid shapes, unsupported constructs such as sh:import or
+ * SERVICE, limits exceeded) return a non-OK status with reptirs_last_error.
+ */
+reptirs_result *reptirs_shacl_validate(const char *shapes_format,
+                                       const uint8_t *shapes, size_t shapes_len,
+                                       const char *data_format,
+                                       const uint8_t *data, size_t data_len,
+                                       const char *options_json);
+
+/*
+ * Introspects a SHACL shapes graph and returns the structured shape JSON:
+ * {"format":"shacl","version":"1.2","shape_count":N,"shapes":[{"id":...,
+ *  "node_kind":"node"|"property","targets":{...},"severity":"...",
+ *  "messages":[...],"path":...,"min_count":...,"max_count":...,
+ *  "datatype":...,"class":[...],"node_kind_constraint":...,"in":[...],
+ *  "pattern":...,"flags":...,"closed":...,"ignored_properties":[...],
+ *  "node_shape":...,"property_shapes":[...],"not_shape":...,"and":[...],
+ *  "or":[...],"xone":[...], ...}]}.
+ */
+reptirs_result *reptirs_shacl_introspect(const char *shapes_format,
+                                         const uint8_t *shapes, size_t shapes_len,
+                                         const char *options_json);
+
+/*
+ * Validates an RDF data graph against a ShEx schema and shape map. The
+ * schema is ShExC (default) or ShExJ (options.syntax = "shexj"); the
+ * shapemap is a ShEx shape map expression. `options_json` (nullable) takes
+ * the ShexOptions fields: base_iri, data_base_iri, syntax ("shexc" |
+ * "shexj"), limits, max_steps (null = engine default), include_conformant
+ * (default true). The payload is the structured report JSON:
+ * {"format":"shex","version":"2.1","conforms":bool,
+ *  "counts":{"conformant":N,"nonconformant":N,"total":N},
+ *  "results":[{"focus_node":...,"shape":...,"status":"conformant"|...,
+ *  "severity":...,"message":...,"source_shape":...,"value":null,
+ *  "path":null,"source_constraint_component":null,"app_info":...,
+ *  "source_span":null}]}.
+ * IMPORT/EXTERNAL shapes are refused loudly.
+ */
+reptirs_result *reptirs_shex_validate(const uint8_t *schema, size_t schema_len,
+                                      const char *data_format,
+                                      const uint8_t *data, size_t data_len,
+                                      const uint8_t *shapemap,
+                                      size_t shapemap_len,
+                                      const char *options_json);
+
+/*
+ * Introspects a ShEx schema and returns the structured shape JSON:
+ * {"format":"shex","version":"2.1","shape_count":N,"start":...,
+ *  "prefixes":{...},"shapes":[{"id":...,"type":"shape"|"node"|...,
+ *  "closed":bool,"extra":[...],"extends":[...],"constraints":[{"predicate":
+ *  ...,"inverse":bool,"min":...,"max":...,"value_expr":...}]}]}.
+ */
+reptirs_result *reptirs_shex_introspect(const uint8_t *schema, size_t schema_len,
+                                        const char *options_json);
+
 /* --- Result handles ---------------------------------------------------- */
 
 /* The status code of a result (REPTIRS_OK on success). */
