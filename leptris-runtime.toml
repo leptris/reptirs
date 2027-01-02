@@ -1,0 +1,28 @@
+# leptris-runtime.toml — the runtime SSOT (leptris/.github
+# docs/runtime-native-release.md §8, native Rust engine repositories).
+#
+# reptirs is a native Rust engine: the crate is the engine implementation.
+# There is no engine_repo/engine_version pin, no vendor/<engine>/ENGINE_VERSION
+# snapshot and no scripts/build_engine.sh. The shared leptris/.github rust
+# workflows (rust-crate-ci.yml, rust-crate-release.yml) read package_version
+# and the [rust] table through their plan job; keep package_version and msrv
+# in agreement with Cargo.toml.
+
+engine_implementation = "rust"    # the crate ships the engine (no C engine pin)
+package_version = "0.1.0"         # == Cargo.toml [package].version
+runtime = "rust"                  # python | rust | ts
+
+[rust]
+# Every shared lane installs this toolchain with rustup (`uses:` cannot carry
+# an expression, so no floating toolchain action).
+toolchain = "stable"
+# MSRV lane toolchain: must equal Cargo.toml [package].rust-version.
+msrv = "1.88"
+# Native Rust engine: there is no vendored C snapshot lane (true is refused).
+vendored_default = false
+# The shared test lane runs build/test/fmt/clippy on every runner here; the
+# MSRV lane runs on ubuntu-latest.
+os = ["ubuntu-latest", "macos-latest", "windows-latest"]
+# Action pins the shared workflows carry (drift-asserted by plan).
+release_plz_action = "v0.5"
+crates_io_auth_action = "v1"

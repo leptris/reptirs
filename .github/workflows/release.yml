@@ -1,0 +1,46 @@
+# release — the reptirs release caller for the org shared Rust release
+# workflow (leptris/.github docs/runtime-native-release.md §5.4, §8).
+#
+# reptirs is a native Rust engine: everything about the train lives in
+# leptris-runtime.toml (the SSOT, engine_implementation = "rust") and the
+# shared rust-crate-release workflow: plan (SSOT + patch-only guard),
+# release-pr (release-plz opens/updates the release PR), release (OIDC
+# crates.io publish + release-plz tag + GitHub release). No engine ref,
+# version or platform is inlined here.
+#
+# crates.io Trusted Publishing is registered for this repo with the
+# workflow filename `release.yml` (the CALLER) — keep this file name.
+# The first publish bootstraps the crate name with a one-off `publish-new`
+# token; later releases use OIDC through the shared workflow.
+#
+# TOKEN IDENTITY: the shared workflow uses
+# `secrets.RELEASE_TOKEN || github.token`. This repo's decision is
+# `github.token` unless the owner provisions a RELEASE_TOKEN PAT;
+# `secrets: inherit` forwards one unchanged if present. The documented
+# caveat applies — a release PR pushed with github.token does not trigger
+# this repo's pull_request workflows.
+
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+  actions: read
+
+jobs:
+  release:
+    uses: leptris/.github/.github/workflows/rust-crate-release.yml@main
+    with:
+      ref: ''
+      publish: true
+    secrets: inherit   # passes the optional RELEASE_TOKEN PAT
