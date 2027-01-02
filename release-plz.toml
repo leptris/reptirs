@@ -1,0 +1,25 @@
+# Release-plz configuration for reptirs — the shared leptris/.github
+# rust-crate-release workflow owns the guarded crates.io publish
+# (leptris/.github docs/runtime-native-release.md §4, §8).
+# See: https://release-plz.dev/docs/config
+
+[workspace]
+# Detect all workspace members automatically.
+git_release_enable = true
+# crates.io publish is handled by release.yml's dedicated step: the shared
+# plan owns the sparse-index existence check and the patch-only guard, and
+# release-plz only opens the release PR and creates the tag + GitHub release.
+publish = false
+dependencies_update = true
+
+[changelog]
+body = """
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | upper_first }}
+{% for commit in commits %}
+- {{ commit.message | upper_first }}\
+{% if commit.breaking %} (BREAKING){% endif %}\
+{% if commit.author != "github-actions[bot]" %} by @{{ commit.author }}{% endif %}\
+{% endfor %}
+{% endfor %}
+"""
